@@ -79,6 +79,21 @@ function Login() {
       setLoading(true);
       setError("");
 
+      // ========================================
+      // DEBUG INFORMATION
+      // ========================================
+
+      console.log("================================");
+      console.log("MEDIPOS LOGIN DEBUG");
+      console.log("LOGIN API:", LOGIN_API);
+      console.log("EMAIL:", email);
+      console.log("Sending login request...");
+      console.log("================================");
+
+      // ========================================
+      // API REQUEST
+      // ========================================
+
       const response = await fetch(LOGIN_API, {
         method: "POST",
         headers: {
@@ -91,8 +106,21 @@ function Login() {
         }),
       });
 
-      // Safely read server response
+      console.log("LOGIN STATUS:", response.status);
+      console.log("LOGIN OK:", response.ok);
+
       const result = await response.json().catch(() => null);
+
+      console.log("LOGIN RESPONSE:", {
+        success: result?.success,
+        message: result?.message,
+        hasToken: Boolean(result?.token),
+        hasUser: Boolean(result?.user),
+      });
+
+      // ========================================
+      // HANDLE SERVER ERRORS
+      // ========================================
 
       if (!response.ok) {
         throw new Error(
@@ -106,7 +134,7 @@ function Login() {
       }
 
       // ========================================
-      // VALIDATE LOGIN RESPONSE
+      // VALIDATE RESPONSE
       // ========================================
 
       if (!result.token || !result.user) {
@@ -136,6 +164,9 @@ function Login() {
         result.user.email || email
       );
 
+      console.log("LOGIN SUCCESSFUL");
+      console.log("USER ROLE:", result.user.role);
+
       // ========================================
       // REDIRECT TO DASHBOARD
       // ========================================
@@ -143,11 +174,16 @@ function Login() {
       navigate("/", { replace: true });
 
     } catch (err) {
-      console.error("Login Error:", err);
+      console.error("LOGIN ERROR:", err);
+      console.error("ERROR NAME:", err.name);
+      console.error("ERROR MESSAGE:", err.message);
 
-      if (err instanceof TypeError) {
+      if (
+        err instanceof TypeError ||
+        err.name === "AbortError"
+      ) {
         setError(
-          "Unable to connect to the server. Please check your internet connection or try again later."
+          "Unable to connect to the server. Check the API URL, internet connection, and CORS settings."
         );
       } else {
         setError(
