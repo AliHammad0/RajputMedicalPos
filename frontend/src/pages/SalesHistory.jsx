@@ -28,6 +28,32 @@ const getMedicineId = (medicine) => {
   return medicine._id || medicine.id || "";
 };
 
+const getMedicineImage = (item) => {
+  const medicine = item?.medicine && typeof item.medicine === "object"
+    ? item.medicine
+    : null;
+
+  const rawImage =
+    item?.image ||
+    item?.imageUrl ||
+    medicine?.image ||
+    medicine?.imageUrl ||
+    (Array.isArray(medicine?.images) ? medicine.images[0] : "");
+
+  const imageValue =
+    typeof rawImage === "string"
+      ? rawImage
+      : rawImage?.url || rawImage?.secure_url || "";
+
+  if (!imageValue) return "";
+
+  if (/^https?:\/\//i.test(imageValue) || imageValue.startsWith("data:")) {
+    return imageValue;
+  }
+
+  return `http://localhost:8080/${imageValue.replace(/^\/+/, "")}`;
+};
+
 const SalesHistory = () => {
   const [sales, setSales] = useState([]);
   const [search, setSearch] = useState("");
@@ -1015,37 +1041,58 @@ const SalesHistory = () => {
                 Purchased Items
               </h3>
 
-              {(selectedSale.items || []).map((item, index) => (
-                <div
-                  key={index}
-                  className="mb-3 flex justify-between gap-3 text-sm"
-                >
-                  <div>
-                    <p className="font-semibold text-gray-700">
-                      {item.name}
-                    </p>
+              {(selectedSale.items || []).map((item, index) => {
+                const medicineImage = getMedicineImage(item);
 
-                    <p className="text-xs text-gray-500">
-                      {item.quantity} × {formatPrice(item.price)}
-                    </p>
+                return (
+                  <div
+                    key={item._id || index}
+                    className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3 text-sm"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {medicineImage ? (
+                        <img
+                          src={medicineImage}
+                          alt={item.name || "Medicine"}
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                          className="h-16 w-16 shrink-0 rounded-lg border border-gray-100 bg-white object-contain p-1"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                          <Package size={25} />
+                        </div>
+                      )}
 
-                    {Number(item.refundedQuantity || 0) > 0 && (
-                      <p className="mt-1 text-xs font-semibold text-red-600">
-                        Refunded: {item.refundedQuantity} units
-                      </p>
-                    )}
+                      <div className="min-w-0">
+                        <p className="break-words font-semibold text-gray-700">
+                          {item.name}
+                        </p>
+
+                        <p className="mt-1 text-xs text-gray-500">
+                          {item.quantity} × {formatPrice(item.price)}
+                        </p>
+
+                        {Number(item.refundedQuantity || 0) > 0 && (
+                          <p className="mt-1 text-xs font-semibold text-red-600">
+                            Refunded: {item.refundedQuantity} units
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 font-semibold text-gray-800">
+                      {formatPrice(
+                        Number(
+                          item.subtotal ??
+                            Number(item.quantity) * Number(item.price)
+                        )
+                      )}
+                    </span>
                   </div>
-
-                  <span className="font-semibold text-gray-800">
-                    {formatPrice(
-                      Number(
-                        item.subtotal ??
-                          Number(item.quantity) * Number(item.price)
-                      )
-                    )}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="mb-2 flex justify-between text-sm text-gray-600">
