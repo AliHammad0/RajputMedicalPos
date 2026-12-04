@@ -11,12 +11,12 @@ import {
   adminOnly,
 } from "../middleware/authMiddleware.js";
 
-const router = express.Router();
+const authRoutes = express.Router();
 
 // Login - Admin aur Staff
-router.post("/login", login);
+authRoutes.post("/login", login);
 
 // Only Admin can create Staff accounts
-router.post("/create-staff", protect, adminOnly, createStaff);
+authRoutes.post("/create-staff", protect, adminOnly, createStaff);
 
-export default router;
+export default authRoutes;
