@@ -57,46 +57,23 @@ const getMonthRecords = (records, year, month) =>
     );
   });
 
-const getSaleProfit = (sale) => {
-  if (sale.grossProfit != null) return Number(sale.grossProfit) || 0;
-  if (sale.profit != null) return Number(sale.profit) || 0;
+const getRefundedAmount = (sale) =>
+  Math.max(0, Number(sale?.refundedAmount || 0));
 
-  return (sale.items || []).reduce((total, item) => {
-    const quantity = Number(item.quantity || 0);
-    const sellingPrice = Number(item.price || item.sellingPrice || 0);
-    const purchasePrice = Number(
-      item.purchasePrice ||
-      item.costPrice ||
-      item.medicine?.purchasePrice ||
-      0
-    );
+const getOriginalSaleTotal = (sale) =>
+  Math.max(0, Number(sale?.total || 0));
 
-    return total + (sellingPrice - purchasePrice) * quantity;
-  }, 0);
-};
+// Original sale minus refunded money
+const getSaleTotal = (sale) =>
+  Math.max(0, getOriginalSaleTotal(sale) - getRefundedAmount(sale));
 
-const getPurchaseTotal = (purchase) =>
-  Number(purchase.total || 0);
-
-const getMedicineStockValue = (medicine) => {
-  const stock = Number(medicine.stock || 0);
-  const purchasePrice = Number(
-    medicine.purchasePrice ||
-    medicine.costPrice ||
-    medicine.buyPrice ||
-    0
-  );
-
-  return stock * purchasePrice;
-};
-
-// CASH / CREDIT HELPERS
-const getSaleTotal = (sale) => Number(sale.total || 0);
-
+// Refund ke baad actual received amount
 const getPaidAmount = (sale) => {
+  const netTotal = getSaleTotal(sale);
+
   if (sale.paidAmount != null) {
     return Math.min(
-      getSaleTotal(sale),
+      netTotal,
       Math.max(0, Number(sale.paidAmount) || 0)
     );
   }
@@ -120,11 +97,55 @@ const getPaidAmount = (sale) => {
     return 0;
   }
 
-  return getSaleTotal(sale);
+  return netTotal;
 };
 
 const getDueAmount = (sale) =>
   Math.max(0, getSaleTotal(sale) - getPaidAmount(sale));
+
+// Refund ke baad actual profit
+const getSaleProfit = (sale) => {
+  let originalProfit = 0;
+
+  if (sale.grossProfit != null) {
+    originalProfit = Number(sale.grossProfit) || 0;
+  } else if (sale.profit != null) {
+    originalProfit = Number(sale.profit) || 0;
+  } else {
+    originalProfit = (sale.items || []).reduce((total, item) => {
+      const quantity = Number(item.quantity || 0);
+      const sellingPrice = Number(item.price || item.sellingPrice || 0);
+
+      const purchasePrice = Number(
+        item.purchasePrice ||
+        item.costPrice ||
+        item.medicine?.purchasePrice ||
+        0
+      );
+
+      return total + (sellingPrice - purchasePrice) * quantity;
+    }, 0);
+  }
+
+  const refundedProfit = Number(sale.refundedProfit || 0);
+
+  return originalProfit - refundedProfit;
+};
+
+const getPurchaseTotal = (purchase) =>
+  Number(purchase.total || 0);
+
+const getMedicineStockValue = (medicine) => {
+  const stock = Number(medicine.stock || 0);
+  const purchasePrice = Number(
+    medicine.purchasePrice ||
+    medicine.costPrice ||
+    medicine.buyPrice ||
+    0
+  );
+
+  return stock * purchasePrice;
+};
 
 const getMonthName = (date) =>
   date.toLocaleString("en-PK", { month: "long" });
@@ -215,15 +236,21 @@ function Dashboard() {
         ]);
 
       if (!medicineResponse.ok) {
-        throw new Error(medicineResult.message || "Medicines load nahi ho sake.");
+        throw new Error(
+          medicineResult.message || "Medicines load nahi ho sake."
+        );
       }
 
       if (!salesResponse.ok) {
-        throw new Error(salesResult.message || "Sales load nahi ho sakin.");
+        throw new Error(
+          salesResult.message || "Sales load nahi ho sakin."
+        );
       }
 
       if (!purchasesResponse.ok) {
-        throw new Error(purchasesResult.message || "Purchases load nahi ho sakin.");
+        throw new Error(
+          purchasesResult.message || "Purchases load nahi ho sakin."
+        );
       }
 
       setMedicines(getArray(medicineResult));
@@ -238,11 +265,33 @@ function Dashboard() {
 
   useEffect(() => {
     fetchDashboardData();
+
+    const handleFocus = () => fetchDashboardData();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchDashboardData();
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
-  // ALL-TIME SALES
+  // ALL-TIME NET SALES
   const totalRevenue = sales.reduce(
     (total, sale) => total + getSaleTotal(sale),
+    0
+  );
+
+  // ALL-TIME REFUNDS
+  const totalRefundAmount = sales.reduce(
+    (total, sale) => total + getRefundedAmount(sale),
     0
   );
 
@@ -266,7 +315,10 @@ function Dashboard() {
   );
 
   const currentSalesAmount =
-    currentCashAmount + currentCreditAmount;
+    currentMonthSales.reduce(
+      (total, sale) => total + getSaleTotal(sale),
+      0
+    );
 
   // PREVIOUS MONTH CASH / CREDIT
   const previousCashAmount = previousMonthSales.reduce(
@@ -280,7 +332,10 @@ function Dashboard() {
   );
 
   const previousSalesAmount =
-    previousCashAmount + previousCreditAmount;
+    previousMonthSales.reduce(
+      (total, sale) => total + getSaleTotal(sale),
+      0
+    );
 
   // ALL-TIME RECEIVED AND OUTSTANDING
   const totalReceived = sales.reduce(
@@ -331,7 +386,7 @@ function Dashboard() {
     return Number(medicine.stock || 0) <= minimumStock;
   });
 
-  // PROFIT
+  // PROFIT AFTER REFUNDS
   const totalGrossProfit = sales.reduce(
     (total, sale) => total + getSaleProfit(sale),
     0
@@ -350,7 +405,11 @@ function Dashboard() {
   const totalCustomers = new Set(
     sales
       .map((sale) =>
-        String(sale.customer || "").trim().toLowerCase()
+        String(
+          typeof sale.customer === "object"
+            ? sale.customer?.name || ""
+            : sale.customer || ""
+        ).trim().toLowerCase()
       )
       .filter(
         (customer) =>
@@ -474,6 +533,7 @@ function Dashboard() {
 
   const getSaleCustomer = (sale) => {
     if (typeof sale.customer === "string") return sale.customer;
+
     return (
       sale.customer?.name ||
       sale.customerName ||
@@ -499,7 +559,13 @@ function Dashboard() {
     return (
       <div className="space-y-3">
         {records.map((record, index) => {
-          const amount = Number(record.total || 0);
+          const amount =
+            type === "sales"
+              ? getSaleTotal(record)
+              : Number(record.total || 0);
+
+          const originalAmount = getOriginalSaleTotal(record);
+          const refundedAmount = getRefundedAmount(record);
           const date = getRecordDate(record);
           const profit = getSaleProfit(record);
           const paid = getPaidAmount(record);
@@ -513,11 +579,14 @@ function Dashboard() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-bold text-gray-800">
-                    {record.invoice || `${type === "sales" ? "Sale" : "Purchase"} #${index + 1}`}
+                    {record.invoice ||
+                      `${type === "sales" ? "Sale" : "Purchase"} #${index + 1}`}
                   </p>
 
                   <p className="mt-1 text-xs text-gray-500">
-                    {date ? date.toLocaleString("en-PK") : "Date unavailable"}
+                    {date
+                      ? date.toLocaleString("en-PK")
+                      : "Date unavailable"}
                   </p>
 
                   <p className="mt-2 flex items-center gap-1 text-sm text-gray-600">
@@ -537,14 +606,30 @@ function Dashboard() {
 
                   {type === "sales" ? (
                     <div className="mt-2 space-y-1 text-xs">
+                      {refundedAmount > 0 && (
+                        <>
+                          <p className="text-gray-500">
+                            Original: {formatPrice(originalAmount)}
+                          </p>
+                          <p className="font-semibold text-red-600">
+                            Refunded: -{formatPrice(refundedAmount)}
+                          </p>
+                          <p className="font-bold text-emerald-700">
+                            Net Sale: {formatPrice(amount)}
+                          </p>
+                        </>
+                      )}
+
                       <p className="font-semibold text-emerald-600">
                         Received: {formatPrice(paid)}
                       </p>
+
                       {due > 0 && (
                         <p className="font-semibold text-red-600">
                           Udhar: {formatPrice(due)}
                         </p>
                       )}
+
                       <p className="text-gray-500">
                         Profit: {formatPrice(profit)}
                       </p>
@@ -559,13 +644,21 @@ function Dashboard() {
 
               {type === "sales" && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    due > 0
-                      ? "bg-red-50 text-red-600"
-                      : "bg-emerald-50 text-emerald-700"
-                  }`}>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      due > 0
+                        ? "bg-red-50 text-red-600"
+                        : "bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
                     {due > 0 ? "Udhar / Partial" : "Paid"}
                   </span>
+
+                  {refundedAmount > 0 && (
+                    <span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">
+                      {record.refundStatus || "Refunded"}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -629,7 +722,10 @@ function Dashboard() {
               disabled={loading}
               className="flex items-center gap-2 rounded-xl border border-white/30 px-4 py-3 text-sm font-semibold transition hover:bg-white/10 disabled:opacity-50"
             >
-              <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+              <RefreshCw
+                size={17}
+                className={loading ? "animate-spin" : ""}
+              />
               Refresh
             </button>
 
@@ -646,7 +742,10 @@ function Dashboard() {
         {error && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
             <span>{error}</span>
-            <button onClick={fetchDashboardData} className="font-semibold underline">
+            <button
+              onClick={fetchDashboardData}
+              className="font-semibold underline"
+            >
               Try Again
             </button>
           </div>
@@ -704,11 +803,16 @@ function Dashboard() {
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3">
-                  <span className={`text-xs font-bold ${
-                    item.id === "stock"
-                      ? "text-gray-600"
-                      : getComparisonColor(item.current || 0, item.previous || 0)
-                  }`}>
+                  <span
+                    className={`text-xs font-bold ${
+                      item.id === "stock"
+                        ? "text-gray-600"
+                        : getComparisonColor(
+                            item.current || 0,
+                            item.previous || 0
+                          )
+                    }`}
+                  >
                     {item.comparison}
                   </span>
                   <span className="text-[11px] text-gray-400">
@@ -718,7 +822,10 @@ function Dashboard() {
 
                 <div className="mt-4 flex items-center justify-between text-xs font-semibold text-emerald-700">
                   <span>View full details</span>
-                  <ArrowRight size={16} className="transition group-hover:translate-x-1" />
+                  <ArrowRight
+                    size={16}
+                    className="transition group-hover:translate-x-1"
+                  />
                 </div>
               </button>
             );
@@ -733,7 +840,7 @@ function Dashboard() {
                 Cash & Udhar Summary
               </h3>
               <p className="mt-1 text-xs text-gray-500">
-                This month's payment collection
+                This month's payment collection after refunds
               </p>
             </div>
 
@@ -778,29 +885,45 @@ function Dashboard() {
             <div className="rounded-xl bg-blue-50 p-4">
               <div className="flex items-center gap-2 text-blue-700">
                 <Receipt size={18} />
-                <p className="text-xs font-semibold">Total Sale</p>
+                <p className="text-xs font-semibold">Net Sale</p>
               </div>
               <p className="mt-3 break-words text-xl font-bold text-blue-900">
                 {formatPrice(currentSalesAmount)}
               </p>
               <p className="mt-1 text-xs text-blue-700">
-                Cash + Udhar
+                Sale after refunds
               </p>
             </div>
           </div>
 
-          <div className="mt-4 rounded-xl border border-gray-100 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-gray-700">
-                All-Time Outstanding Udhar
-              </p>
-              <p className="text-lg font-bold text-red-600">
-                {formatPrice(totalOutstanding)}
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-gray-100 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-gray-700">
+                  All-Time Outstanding Udhar
+                </p>
+                <p className="text-lg font-bold text-red-600">
+                  {formatPrice(totalOutstanding)}
+                </p>
+              </div>
+              <p className="mt-1 text-xs text-gray-400">
+                Total amount still receivable from customers
               </p>
             </div>
-            <p className="mt-1 text-xs text-gray-400">
-              Total amount still receivable from customers
-            </p>
+
+            <div className="rounded-xl border border-orange-100 bg-orange-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-orange-800">
+                  All-Time Refunded
+                </p>
+                <p className="text-lg font-bold text-orange-700">
+                  {formatPrice(totalRefundAmount)}
+                </p>
+              </div>
+              <p className="mt-1 text-xs text-orange-600">
+                Money returned to customers
+              </p>
+            </div>
           </div>
         </section>
 
@@ -813,14 +936,14 @@ function Dashboard() {
             <div>
               <h3 className="font-bold text-gray-800">Sales Overview</h3>
               <p className="mt-1 text-xs text-gray-500">
-                All-time recorded business sales
+                All-time recorded business sales after refunds
               </p>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-xl bg-emerald-50 p-4">
-              <p className="text-xs text-emerald-700">Total Revenue</p>
+              <p className="text-xs text-emerald-700">Net Revenue</p>
               <p className="mt-2 break-words text-xl font-bold text-[#153b35]">
                 {loading ? "..." : formatPrice(totalRevenue)}
               </p>
@@ -828,15 +951,22 @@ function Dashboard() {
 
             <div className="rounded-xl bg-blue-50 p-4">
               <p className="text-xs text-blue-700">Total Received</p>
-              <p className="mt-2 text-xl font-bold text-blue-900">
+              <p className="mt-2 break-words text-xl font-bold text-blue-900">
                 {loading ? "..." : formatPrice(totalReceived)}
               </p>
             </div>
 
             <div className="rounded-xl bg-red-50 p-4">
               <p className="text-xs text-red-700">Total Outstanding</p>
-              <p className="mt-2 text-xl font-bold text-red-900">
+              <p className="mt-2 break-words text-xl font-bold text-red-900">
                 {loading ? "..." : formatPrice(totalOutstanding)}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-orange-50 p-4">
+              <p className="text-xs text-orange-700">Total Refunded</p>
+              <p className="mt-2 break-words text-xl font-bold text-orange-900">
+                {loading ? "..." : formatPrice(totalRefundAmount)}
               </p>
             </div>
           </div>
@@ -846,7 +976,9 @@ function Dashboard() {
         <section className="mb-8 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h3 className="text-lg font-bold text-gray-800">Quick Actions</h3>
+              <h3 className="text-lg font-bold text-gray-800">
+                Quick Actions
+              </h3>
               <p className="mt-1 text-xs text-gray-500">
                 Frequently used operations
               </p>
@@ -873,7 +1005,10 @@ function Dashboard() {
                   <p className="mt-1 text-xs text-gray-400">
                     {action.description}
                   </p>
-                  <ArrowRight size={16} className="mt-3 text-gray-300 transition group-hover:text-emerald-600" />
+                  <ArrowRight
+                    size={16}
+                    className="mt-3 text-gray-300 transition group-hover:text-emerald-600"
+                  />
                 </button>
               );
             })}
@@ -950,11 +1085,13 @@ function Dashboard() {
                           {formatPrice(getMedicineStockValue(medicine))}
                         </td>
                         <td className="px-4">
-                          <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                            isLowStock
-                              ? "bg-red-50 text-red-600"
-                              : "bg-emerald-50 text-emerald-700"
-                          }`}>
+                          <span
+                            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                              isLowStock
+                                ? "bg-red-50 text-red-600"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
                             {isLowStock ? "Low Stock" : "Available"}
                           </span>
                         </td>
@@ -979,7 +1116,10 @@ function Dashboard() {
                 stock <= Number(medicine.minStock ?? 10);
 
               return (
-                <div key={medicine._id} className="rounded-xl border border-gray-100 p-4">
+                <div
+                  key={medicine._id}
+                  className="rounded-xl border border-gray-100 p-4"
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
@@ -994,11 +1134,13 @@ function Dashboard() {
                         </p>
                       </div>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                      isLowStock
-                        ? "bg-red-50 text-red-600"
-                        : "bg-emerald-50 text-emerald-700"
-                    }`}>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                        isLowStock
+                          ? "bg-red-50 text-red-600"
+                          : "bg-emerald-50 text-emerald-700"
+                      }`}
+                    >
                       {isLowStock ? "Low Stock" : "Available"}
                     </span>
                   </div>
@@ -1020,15 +1162,26 @@ function Dashboard() {
                 </div>
               );
             })}
+
+            {!loading && recentMedicines.length === 0 && (
+              <p className="py-8 text-center text-sm text-gray-500">
+                No medicines found.
+              </p>
+            )}
           </div>
         </section>
 
         {/* LOW STOCK ALERT */}
         <section className="mt-8 rounded-2xl border border-orange-100 bg-orange-50 p-5">
           <div className="flex items-center gap-3">
-            <AlertTriangle className="shrink-0 text-orange-600" size={22} />
+            <AlertTriangle
+              className="shrink-0 text-orange-600"
+              size={22}
+            />
             <div>
-              <h3 className="font-bold text-orange-800">Low Stock Alert</h3>
+              <h3 className="font-bold text-orange-800">
+                Low Stock Alert
+              </h3>
               <p className="mt-1 text-sm text-orange-700">
                 {loading
                   ? "Checking inventory..."
@@ -1093,38 +1246,58 @@ function Dashboard() {
                 <>
                   <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl bg-emerald-50 p-4">
-                      <p className="text-xs text-emerald-700">Cash Received</p>
+                      <p className="text-xs text-emerald-700">
+                        Cash Received
+                      </p>
                       <p className="mt-2 text-lg font-bold text-emerald-900">
                         {formatPrice(currentCashAmount)}
                       </p>
                     </div>
 
                     <div className="rounded-xl bg-red-50 p-4">
-                      <p className="text-xs text-red-700">Udhar Remaining</p>
+                      <p className="text-xs text-red-700">
+                        Udhar Remaining
+                      </p>
                       <p className="mt-2 text-lg font-bold text-red-900">
                         {formatPrice(currentCreditAmount)}
                       </p>
                     </div>
 
                     <div className="rounded-xl bg-blue-50 p-4">
-                      <p className="text-xs text-blue-700">Total Sale</p>
+                      <p className="text-xs text-blue-700">
+                        Net Sale
+                      </p>
                       <p className="mt-2 text-lg font-bold text-blue-900">
                         {formatPrice(currentSalesAmount)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mb-5 grid grid-cols-2 gap-3">
+                  <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl border border-gray-100 p-3">
-                      <p className="text-xs text-gray-500">Last Month Sale</p>
+                      <p className="text-xs text-gray-500">
+                        Last Month Sale
+                      </p>
                       <p className="mt-1 font-bold text-gray-800">
                         {formatPrice(previousSalesAmount)}
                       </p>
                     </div>
+
                     <div className="rounded-xl border border-gray-100 p-3">
-                      <p className="text-xs text-gray-500">All-Time Udhar</p>
+                      <p className="text-xs text-gray-500">
+                        All-Time Udhar
+                      </p>
                       <p className="mt-1 font-bold text-red-600">
                         {formatPrice(totalOutstanding)}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-orange-100 bg-orange-50 p-3">
+                      <p className="text-xs text-orange-700">
+                        Total Refunded
+                      </p>
+                      <p className="mt-1 font-bold text-orange-800">
+                        {formatPrice(totalRefundAmount)}
                       </p>
                     </div>
                   </div>
@@ -1166,19 +1339,27 @@ function Dashboard() {
                 <>
                   <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl bg-blue-50 p-4">
-                      <p className="text-xs text-blue-700">This Month</p>
+                      <p className="text-xs text-blue-700">
+                        This Month
+                      </p>
                       <p className="mt-2 text-lg font-bold text-blue-900">
                         {formatPrice(currentPurchaseAmount)}
                       </p>
                     </div>
+
                     <div className="rounded-xl bg-violet-50 p-4">
-                      <p className="text-xs text-violet-700">Last Month</p>
+                      <p className="text-xs text-violet-700">
+                        Last Month
+                      </p>
                       <p className="mt-2 text-lg font-bold text-violet-900">
                         {formatPrice(previousPurchaseAmount)}
                       </p>
                     </div>
+
                     <div className="rounded-xl bg-emerald-50 p-4">
-                      <p className="text-xs text-emerald-700">Purchase Entries</p>
+                      <p className="text-xs text-emerald-700">
+                        Purchase Entries
+                      </p>
                       <p className="mt-2 text-lg font-bold text-emerald-900">
                         {currentMonthPurchases.length}
                       </p>
@@ -1202,19 +1383,27 @@ function Dashboard() {
                 <>
                   <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl bg-orange-50 p-4">
-                      <p className="text-xs text-orange-700">Remaining Tablets</p>
+                      <p className="text-xs text-orange-700">
+                        Remaining Tablets
+                      </p>
                       <p className="mt-2 text-xl font-bold text-orange-900">
                         {totalStock.toLocaleString("en-PK")}
                       </p>
                     </div>
+
                     <div className="rounded-xl bg-emerald-50 p-4">
-                      <p className="text-xs text-emerald-700">Stock Value</p>
+                      <p className="text-xs text-emerald-700">
+                        Stock Value
+                      </p>
                       <p className="mt-2 break-words text-lg font-bold text-emerald-900">
                         {formatPrice(totalStockValue)}
                       </p>
                     </div>
+
                     <div className="rounded-xl bg-blue-50 p-4">
-                      <p className="text-xs text-blue-700">Total Medicines</p>
+                      <p className="text-xs text-blue-700">
+                        Total Medicines
+                      </p>
                       <p className="mt-2 text-xl font-bold text-blue-900">
                         {medicines.length}
                       </p>
@@ -1240,15 +1429,23 @@ function Dashboard() {
                     <table className="w-full min-w-[500px] text-left">
                       <thead className="bg-gray-50 text-xs text-gray-500">
                         <tr>
-                          <th className="rounded-l-lg px-3 py-3">Medicine</th>
+                          <th className="rounded-l-lg px-3 py-3">
+                            Medicine
+                          </th>
                           <th className="px-3 py-3">Stock</th>
                           <th className="px-3 py-3">Purchase Price</th>
-                          <th className="rounded-r-lg px-3 py-3">Stock Value</th>
+                          <th className="rounded-r-lg px-3 py-3">
+                            Stock Value
+                          </th>
                         </tr>
                       </thead>
+
                       <tbody>
                         {medicines.map((medicine) => (
-                          <tr key={medicine._id} className="border-b border-gray-100 text-sm">
+                          <tr
+                            key={medicine._id}
+                            className="border-b border-gray-100 text-sm"
+                          >
                             <td className="px-3 py-3 font-semibold text-gray-800">
                               {medicine.name}
                             </td>
@@ -1279,19 +1476,27 @@ function Dashboard() {
                 <>
                   <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl bg-emerald-50 p-4">
-                      <p className="text-xs text-emerald-700">This Month Profit</p>
+                      <p className="text-xs text-emerald-700">
+                        This Month Profit
+                      </p>
                       <p className="mt-2 text-lg font-bold text-emerald-900">
                         {formatPrice(currentMonthProfit)}
                       </p>
                     </div>
+
                     <div className="rounded-xl bg-blue-50 p-4">
-                      <p className="text-xs text-blue-700">Last Month Profit</p>
+                      <p className="text-xs text-blue-700">
+                        Last Month Profit
+                      </p>
                       <p className="mt-2 text-lg font-bold text-blue-900">
                         {formatPrice(previousMonthProfit)}
                       </p>
                     </div>
+
                     <div className="rounded-xl bg-violet-50 p-4">
-                      <p className="text-xs text-violet-700">All-Time Gross Profit</p>
+                      <p className="text-xs text-violet-700">
+                        All-Time Gross Profit
+                      </p>
                       <p className="mt-2 text-lg font-bold text-violet-900">
                         {formatPrice(totalGrossProfit)}
                       </p>
