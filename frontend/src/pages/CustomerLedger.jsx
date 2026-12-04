@@ -20,7 +20,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 
-const API_URL = "http://localhost:8080/api";
+const API_URL = "https://rajputmedicalpos-backend.vercel.app/api";
 
 const money = (value) =>
   `Rs. ${Number(value || 0).toLocaleString("en-PK", {

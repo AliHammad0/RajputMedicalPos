@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-const API_URL = "http://localhost:8080/api/suppliers";
+const API_URL = "https://rajputmedicalpos-backend.vercel.app/api/suppliers";
 
 const emptyForm = {
   name: "",

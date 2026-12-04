@@ -7,9 +7,9 @@ import {
   Pill, Save
 } from "lucide-react";
 
-const PURCHASES_API = "http://localhost:8080/api/purchases";
-const SUPPLIERS_API = "http://localhost:8080/api/suppliers";
-const MEDICINES_API = "http://localhost:8080/api/medicines";
+const PURCHASES_API = "https://rajputmedicalpos-backend.vercel.app/api/purchases";
+const SUPPLIERS_API = "https://rajputmedicalpos-backend.vercel.app/api/suppliers";
+const MEDICINES_API = "https://rajputmedicalpos-backend.vercel.app/api/medicines";
 
 const MEDICINE_CATEGORIES = [
   "Tablet",

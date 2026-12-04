@@ -19,8 +19,8 @@ import {
   BookOpen,
 } from "lucide-react";
 
-const SUPPLIERS_API = "http://localhost:8080/api/suppliers";
-const PURCHASES_API = "http://localhost:8080/api/purchases";
+const SUPPLIERS_API = "https://rajputmedicalpos-backend.vercel.app/api/suppliers";
+const PURCHASES_API = "https://rajputmedicalpos-backend.vercel.app/api/purchases";
 
 const formatPrice = (amount) =>
   `Rs. ${Number(amount || 0).toLocaleString("en-PK")}`;

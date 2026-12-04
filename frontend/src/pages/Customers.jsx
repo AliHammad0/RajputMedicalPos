@@ -17,7 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 
-const API_URL = "http://localhost:8080/api/customers";
+const API_URL = "https://rajputmedicalpos-backend.vercel.app/api/customers";
 
 const emptyForm = {
   name: "",
