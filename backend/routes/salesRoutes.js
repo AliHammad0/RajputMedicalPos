@@ -7,6 +7,7 @@ import {
   getSaleById,
   getMonthlySalesReport,
   deleteSale,
+  refundSale,
 } from "../contoller/salesController.js";
 
 const salesRoutes = express.Router();
@@ -16,6 +17,8 @@ const salesRoutes = express.Router();
 // ============================================
 
 salesRoutes.post("/", createSale);
+// Refund route
+salesRoutes.post("/:id/refund", refundSale);
 
 // ============================================
 // GET ALL SALES / SEARCH / DATE FILTER

@@ -66,8 +66,139 @@ const saleItemSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+
+    // ========================================
+    // REFUND TRACKING
+    // ========================================
+
+    refundedQuantity: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundedCost: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   { _id: false }
+);
+
+// ============================================
+// REFUND ITEM SCHEMA
+// ============================================
+
+const refundItemSchema = new mongoose.Schema(
+  {
+    medicine: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Medicine",
+      default: null,
+    },
+
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    price: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    purchasePrice: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    refundCost: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+  },
+  { _id: false }
+);
+
+// ============================================
+// REFUND HISTORY SCHEMA
+// ============================================
+
+const refundSchema = new mongoose.Schema(
+  {
+    refundNumber: {
+      type: String,
+      required: true,
+    },
+
+    items: {
+      type: [refundItemSchema],
+      required: true,
+      validate: {
+        validator: (items) => items.length > 0,
+        message: "Refund must contain at least one item",
+      },
+    },
+
+    totalQuantity: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    refundAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    refundCost: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundMethod: {
+      type: String,
+      enum: ["Cash", "Card"],
+      default: "Cash",
+    },
+
+    reason: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    processedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { timestamps: true }
 );
 
 // ============================================
@@ -88,14 +219,12 @@ const saleSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Direct customer reference
     customerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Customer",
       default: null,
     },
 
-    // Customer mobile number
     customerPhone: {
       type: String,
       default: "",
@@ -129,21 +258,19 @@ const saleSchema = new mongoose.Schema(
       min: 0,
     },
 
-    // Final sale amount
+    // Original sale amount (never overwrite on refund)
     total: {
       type: Number,
       required: true,
       min: 0,
     },
 
-    // Amount customer has paid
     paidAmount: {
       type: Number,
       default: 0,
       min: 0,
     },
 
-    // Remaining customer udhar
     remainingBalance: {
       type: Number,
       default: 0,
@@ -177,6 +304,44 @@ const saleSchema = new mongoose.Schema(
       type: String,
       enum: ["Completed", "Cancelled"],
       default: "Completed",
+    },
+
+    // ========================================
+    // REFUND INFORMATION
+    // ========================================
+
+    refunds: {
+      type: [refundSchema],
+      default: [],
+    },
+
+    refundedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundedQuantity: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundedCost: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundedProfit: {
+      type: Number,
+      default: 0,
+    },
+
+    refundStatus: {
+      type: String,
+      enum: ["None", "Partial", "Full"],
+      default: "None",
     },
   },
   {

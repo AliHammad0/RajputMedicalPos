@@ -1095,3 +1095,474 @@ export const deleteSale = async (req, res) => {
     });
   }
 };
+
+
+// ============================================
+// REFUND SALE
+// ============================================
+
+export const refundSale = async (req, res) => {
+  const restoredStock = [];
+  let updatedCustomer = null;
+  let customerSnapshot = null;
+
+  try {
+    const { id } = req.params;
+    const {
+      items,
+      refundMethod = "Cash",
+      reason = "",
+    } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sale ID",
+      });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select medicines for refund",
+      });
+    }
+
+    if (!["Cash", "Card"].includes(refundMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid refund method",
+      });
+    }
+
+    const sale = await Sale.findById(id);
+
+    if (!sale) {
+      return res.status(404).json({
+        success: false,
+        message: "Sale not found",
+      });
+    }
+
+    if (sale.status !== "Completed") {
+      return res.status(400).json({
+        success: false,
+        message: "Only completed sales can be refunded",
+      });
+    }
+
+    // ========================================
+    // GROUP DUPLICATE REFUND ITEMS
+    // ========================================
+
+    const groupedItems = new Map();
+
+    for (const item of items) {
+      const medicineId = String(
+        item.medicine || item.medicineId || ""
+      );
+
+      const quantity = Number(item.quantity);
+
+      if (
+        !mongoose.Types.ObjectId.isValid(medicineId) ||
+        !Number.isInteger(quantity) ||
+        quantity < 1
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid refund item details",
+        });
+      }
+
+      if (groupedItems.has(medicineId)) {
+        groupedItems.get(medicineId).quantity += quantity;
+      } else {
+        groupedItems.set(medicineId, {
+          medicine: medicineId,
+          quantity,
+        });
+      }
+    }
+
+    // ========================================
+    // VALIDATE REFUND QUANTITIES
+    // ========================================
+
+    const refundItems = [];
+    let totalRefundAmount = 0;
+    let totalRefundCost = 0;
+    let totalRefundQuantity = 0;
+
+    for (const requested of groupedItems.values()) {
+      const saleItem = sale.items.find(
+        (item) =>
+          String(item.medicine) === String(requested.medicine)
+      );
+
+      if (!saleItem) {
+        return res.status(400).json({
+          success: false,
+          message: "Medicine does not belong to this sale",
+        });
+      }
+
+      const alreadyRefunded = Number(
+        saleItem.refundedQuantity || 0
+      );
+
+      const availableQuantity =
+        Number(saleItem.quantity) - alreadyRefunded;
+
+      if (requested.quantity > availableQuantity) {
+        return res.status(400).json({
+          success: false,
+          message: `Only ${availableQuantity} quantity available for refund: ${saleItem.name}`,
+        });
+      }
+
+      const medicineExists = await Medicine.exists({
+        _id: requested.medicine,
+      });
+
+      if (!medicineExists) {
+        return res.status(404).json({
+          success: false,
+          message: `Medicine not found: ${saleItem.name}`,
+        });
+      }
+
+      // Discount-adjusted refund amount
+      const originalNetAmount = Number(
+        saleItem.netSaleAmount ??
+        (saleItem.subtotal - Number(saleItem.discount || 0))
+      );
+
+      const previousRefundAmount = Number(
+        saleItem.refundedAmount || 0
+      );
+
+      const newRefundedQuantity =
+        alreadyRefunded + requested.quantity;
+
+      let itemRefundAmount;
+
+      if (newRefundedQuantity === Number(saleItem.quantity)) {
+        // Last refund gets any remaining rounding difference
+        itemRefundAmount = Number(
+          (originalNetAmount - previousRefundAmount).toFixed(2)
+        );
+      } else {
+        itemRefundAmount = Number(
+          (
+            (originalNetAmount * requested.quantity) /
+            Number(saleItem.quantity)
+          ).toFixed(2)
+        );
+      }
+
+      const purchasePrice = Number(
+        saleItem.purchasePrice || 0
+      );
+
+      const itemRefundCost = Number(
+        (purchasePrice * requested.quantity).toFixed(2)
+      );
+
+      refundItems.push({
+        medicine: saleItem.medicine,
+        name: saleItem.name,
+        quantity: requested.quantity,
+        price: Number(saleItem.price || 0),
+        purchasePrice,
+        refundAmount: itemRefundAmount,
+        refundCost: itemRefundCost,
+      });
+
+      totalRefundAmount += itemRefundAmount;
+      totalRefundCost += itemRefundCost;
+      totalRefundQuantity += requested.quantity;
+    }
+
+    totalRefundAmount = Number(totalRefundAmount.toFixed(2));
+    totalRefundCost = Number(totalRefundCost.toFixed(2));
+
+    // ========================================
+    // FIND LINKED CUSTOMER
+    // ========================================
+
+    if (sale.customerId) {
+      updatedCustomer = await Customer.findById(
+        sale.customerId
+      );
+
+      if (updatedCustomer) {
+        customerSnapshot = {
+          totalCreditAmount: updatedCustomer.totalCreditAmount,
+          totalPaidAmount: updatedCustomer.totalPaidAmount,
+          outstandingBalance: updatedCustomer.outstandingBalance,
+        };
+      }
+    }
+
+    // ========================================
+    // ADJUST CUSTOMER BALANCE
+    // ========================================
+
+    const currentOutstanding = Math.max(
+      0,
+      Number(sale.remainingBalance || 0)
+    );
+
+    // Refund first reduces unpaid amount
+    const creditAdjustment = Math.min(
+      totalRefundAmount,
+      currentOutstanding
+    );
+
+    // Remaining refund is actual money returned
+    const cashRefund = Number(
+      (totalRefundAmount - creditAdjustment).toFixed(2)
+    );
+
+    if (updatedCustomer) {
+      updatedCustomer.totalCreditAmount = Number(
+        Math.max(
+          0,
+          Number(updatedCustomer.totalCreditAmount || 0) -
+            creditAdjustment
+        ).toFixed(2)
+      );
+
+      updatedCustomer.outstandingBalance = Number(
+        Math.max(
+          0,
+          Number(updatedCustomer.outstandingBalance || 0) -
+            creditAdjustment
+        ).toFixed(2)
+      );
+
+      updatedCustomer.totalPaidAmount = Number(
+        Math.max(
+          0,
+          Number(updatedCustomer.totalPaidAmount || 0) -
+            cashRefund
+        ).toFixed(2)
+      );
+    }
+
+    // ========================================
+    // RESTORE MEDICINE STOCK
+    // ========================================
+
+    for (const item of refundItems) {
+      const updatedMedicine = await Medicine.findByIdAndUpdate(
+        item.medicine,
+        {
+          $inc: {
+            stock: item.quantity,
+          },
+        },
+        { new: true }
+      );
+
+      if (!updatedMedicine) {
+        throw new Error(
+          `Could not restore stock for ${item.name}`
+        );
+      }
+
+      restoredStock.push({
+        medicine: item.medicine,
+        quantity: item.quantity,
+      });
+    }
+
+    // ========================================
+    // UPDATE SALE ITEM REFUND RECORDS
+    // ========================================
+
+    for (const refundItem of refundItems) {
+      const saleItem = sale.items.find(
+        (item) =>
+          String(item.medicine) === String(refundItem.medicine)
+      );
+
+      saleItem.refundedQuantity =
+        Number(saleItem.refundedQuantity || 0) +
+        refundItem.quantity;
+
+      saleItem.refundedAmount = Number(
+        (
+          Number(saleItem.refundedAmount || 0) +
+          refundItem.refundAmount
+        ).toFixed(2)
+      );
+
+      saleItem.refundedCost = Number(
+        (
+          Number(saleItem.refundedCost || 0) +
+          refundItem.refundCost
+        ).toFixed(2)
+      );
+    }
+
+    // ========================================
+    // UPDATE SALE REFUND TOTALS
+    // ========================================
+
+    sale.refundedAmount = Number(
+      (
+        Number(sale.refundedAmount || 0) +
+        totalRefundAmount
+      ).toFixed(2)
+    );
+
+    sale.refundedCost = Number(
+      (
+        Number(sale.refundedCost || 0) +
+        totalRefundCost
+      ).toFixed(2)
+    );
+
+    sale.refundedQuantity =
+      Number(sale.refundedQuantity || 0) +
+      totalRefundQuantity;
+
+    sale.refundedProfit = Number(
+      (sale.refundedAmount - sale.refundedCost).toFixed(2)
+    );
+
+    // Original sale total is preserved.
+    // Outstanding and paid amounts reflect the net position.
+    sale.remainingBalance = Number(
+      Math.max(
+        0,
+        Number(sale.remainingBalance || 0) -
+          creditAdjustment
+      ).toFixed(2)
+    );
+
+    sale.paidAmount = Number(
+      Math.max(
+        0,
+        Number(sale.paidAmount || 0) - cashRefund
+      ).toFixed(2)
+    );
+
+    const allItemsFullyRefunded = sale.items.every(
+      (item) =>
+        Number(item.refundedQuantity || 0) >=
+        Number(item.quantity)
+    );
+
+    sale.refundStatus = allItemsFullyRefunded
+      ? "Full"
+      : "Partial";
+
+    // ========================================
+    // SAVE REFUND HISTORY
+    // ========================================
+
+    sale.refunds.push({
+      refundNumber: `REF-${Date.now()}`,
+      items: refundItems,
+      totalQuantity: totalRefundQuantity,
+      refundAmount: totalRefundAmount,
+      refundCost: totalRefundCost,
+      refundMethod,
+      reason: String(reason || "").trim(),
+      processedAt: new Date(),
+    });
+
+    // ========================================
+    // UPDATE PAYMENT STATUS
+    // ========================================
+
+    sale.paymentStatus =
+      sale.remainingBalance <= 0
+        ? "Paid"
+        : sale.paidAmount > 0
+        ? "Partial"
+        : "Unpaid";
+
+    // ========================================
+    // SAVE CUSTOMER AND SALE
+    // ========================================
+
+    if (updatedCustomer) {
+      await updatedCustomer.save();
+    }
+
+    await sale.save();
+
+    // ========================================
+    // NOTIFICATIONS
+    // ========================================
+
+    try {
+      await checkMedicineNotifications();
+    } catch (notificationError) {
+      console.error(
+        "Refund stock notification error:",
+        notificationError.message
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Refund processed successfully",
+      sale,
+      refund: sale.refunds[sale.refunds.length - 1],
+      summary: {
+        totalRefundQuantity,
+        totalRefundAmount,
+        totalRefundCost,
+        refundProfit: Number(
+          (totalRefundAmount - totalRefundCost).toFixed(2)
+        ),
+        creditAdjustment,
+        cashRefund,
+        refundMethod,
+        refundStatus: sale.refundStatus,
+      },
+    });
+  } catch (error) {
+    // ========================================
+    // ROLLBACK STOCK AND CUSTOMER
+    // ========================================
+
+    try {
+      for (const update of restoredStock) {
+        await Medicine.updateOne(
+          { _id: update.medicine },
+          {
+            $inc: {
+              stock: -update.quantity,
+            },
+          }
+        );
+      }
+
+      if (updatedCustomer && customerSnapshot) {
+        await Customer.updateOne(
+          { _id: updatedCustomer._id },
+          {
+            $set: customerSnapshot,
+          }
+        );
+      }
+    } catch (rollbackError) {
+      console.error(
+        "Refund rollback error:",
+        rollbackError.message
+      );
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
