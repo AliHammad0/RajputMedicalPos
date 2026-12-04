@@ -16,11 +16,15 @@ import authRoutes from "./routes/authRoutes.js";
 
 const app = express();
 
+// ============================================
+// MIDDLEWARE
+// ============================================
+
 app.use(
   cors({
     origin: [
       "http://localhost:5173",
-      process.env.FRONTEND_URL
+      process.env.FRONTEND_URL,
     ].filter(Boolean),
     credentials: true,
   })
@@ -30,12 +34,40 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan("dev"));
 
+// ============================================
+// ROOT ROUTE
+// ============================================
+
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
     message: "Pharmacy POS API is running",
   });
 });
+
+// ============================================
+// DATABASE CONNECTION
+// IMPORTANT: Database must connect BEFORE API routes
+// ============================================
+
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database Connection Failed:", error.message);
+
+    res.status(503).json({
+      success: false,
+      message: "Database connection failed",
+      error: error.message,
+    });
+  }
+});
+
+// ============================================
+// API ROUTES
+// ============================================
 
 app.use("/api/auth", authRoutes);
 app.use("/api/medicines", medicineRoutes);
@@ -46,6 +78,10 @@ app.use("/api/purchases", purchaseRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
 
+// ============================================
+// NOT FOUND
+// ============================================
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -53,8 +89,12 @@ app.use((req, res) => {
   });
 });
 
+// ============================================
+// ERROR HANDLER
+// ============================================
+
 app.use((err, req, res, next) => {
-  console.error(err);
+  console.error("Server Error:", err);
 
   res.status(err.status || 500).json({
     success: false,
@@ -62,28 +102,17 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Connect once per serverless instance, reuse connection.
-app.use(async (req, res, next) => {
-  try {
-    await connectDB();
-    next();
-  } catch (error) {
-    next(error);
-  }
-});
+// ============================================
+// LOCAL SERVER
+// Vercel uses api/index.js
+// ============================================
 
 if (process.env.NODE_ENV !== "production") {
   const PORT = process.env.PORT || 8080;
 
-  connectDB()
-    .then(() => {
-      app.listen(PORT, () => {
-        console.log(`Server running on port ${PORT}`);
-      });
-    })
-    .catch((error) => {
-      console.error("Database connection failed:", error.message);
-    });
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
 }
 
 export default app;
