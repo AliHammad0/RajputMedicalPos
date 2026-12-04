@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 
-const LOGIN_API = "http://localhost:8080/api/auth/login";
+const LOGIN_API = "https://rajputmedicalpos-backend.vercel.app/api/auth/login";
 
 function Login() {
   const navigate = useNavigate();
