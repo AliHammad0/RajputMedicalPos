@@ -16,8 +16,8 @@ import {
   Wallet,
 } from "lucide-react";
 
-const SALES_API = "http://localhost:8080/api/sales";
-const MEDICINES_API = "http://localhost:8080/api/medicines";
+const SALES_API = "https://rajputmedicalpos-backend.vercel.app/api/sales";
+const MEDICINES_API = "https://rajputmedicalpos-backend.vercel.app/api/medicines";
 
 const money = (value) =>
   `Rs. ${Number(value || 0).toLocaleString("en-PK")}`;

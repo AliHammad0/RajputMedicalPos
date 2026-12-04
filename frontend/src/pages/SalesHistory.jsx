@@ -17,7 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 
-const API_URL = "http://localhost:8080/api/sales";
+const API_URL = "https://rajputmedicalpos-backend.vercel.app/api/sales";
 
 const formatPrice = (amount) =>
   `Rs. ${Number(amount || 0).toLocaleString("en-PK")}`;
