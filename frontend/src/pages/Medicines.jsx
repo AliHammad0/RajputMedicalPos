@@ -7,7 +7,7 @@ import {
   CheckCircle2, Save, Boxes
 } from "lucide-react";
 
-const API_URL = "http://localhost:8080/api/medicines";
+const API_URL = "https://rajputmedicalpos-backend.vercel.app/api/medicines";
 
 const categories = [
   "Tablet", "Syrup", "Antibiotic", "Pain Killer", "Vitamin",

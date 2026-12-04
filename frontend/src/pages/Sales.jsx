@@ -6,9 +6,9 @@ import {
   Wallet, Phone, AlertCircle, Pencil, UserRound
 } from "lucide-react";
 
-const MEDICINES_API = "http://localhost:8080/api/medicines";
-const SALES_API = "http://localhost:8080/api/sales";
-const CUSTOMERS_API = "http://localhost:8080/api/customers";
+const MEDICINES_API = "https://rajputmedicalpos-backend.vercel.app/api/medicines";
+const SALES_API = "https://rajputmedicalpos-backend.vercel.app/api/sales";
+const CUSTOMERS_API = "https://rajputmedicalpos-backend.vercel.app/api/customers";
 
 const formatPrice = (amount) =>
   `Rs. ${Number(amount || 0).toLocaleString("en-PK", {
