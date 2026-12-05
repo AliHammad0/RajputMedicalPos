@@ -137,7 +137,7 @@ function Header({ setIsOpen }) {
   }, []);
 
   // ============================================
-  // CLOSE DROPDOWN ON OUTSIDE CLICK
+  // OUTSIDE CLICK + ESCAPE
   // ============================================
 
   useEffect(() => {
@@ -157,10 +157,12 @@ function Header({ setIsOpen }) {
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
     document.addEventListener("keydown", handleEscape);
 
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
@@ -284,7 +286,7 @@ function Header({ setIsOpen }) {
   };
 
   // ============================================
-  // DATE FORMAT
+  // TIME FORMAT
   // ============================================
 
   const formatTime = (date) => {
@@ -323,7 +325,7 @@ function Header({ setIsOpen }) {
   });
 
   // ============================================
-  // CURRENT DATE
+  // DATE
   // ============================================
 
   const currentDate = new Date().toLocaleDateString("en-PK", {
@@ -388,11 +390,6 @@ function Header({ setIsOpen }) {
           <input
             type="text"
             placeholder="Search..."
-            onFocus={() => setShowNotifications(true)}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setShowNotifications(true);
-            }}
             className="w-36 lg:w-52 bg-gray-50 border border-gray-200 rounded-xl pl-10 pr-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white transition"
           />
         </div>
@@ -408,6 +405,7 @@ function Header({ setIsOpen }) {
             }}
             className="relative p-3 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 transition"
             aria-label="Notifications"
+            aria-expanded={showNotifications}
           >
             <Bell size={19} />
 
@@ -418,14 +416,48 @@ function Header({ setIsOpen }) {
             )}
           </button>
 
-          {/* DROPDOWN */}
+          {/* MOBILE BACKDROP */}
 
           {showNotifications && (
-            <div className="absolute right-0 top-14 z-50 w-[340px] sm:w-[390px] max-w-[calc(100vw-24px)] bg-white border border-gray-200 rounded-2xl shadow-xl overflow-hidden">
+            <div
+              className="fixed inset-0 z-[90] bg-black/30 sm:bg-transparent"
+              onClick={() => setShowNotifications(false)}
+            />
+          )}
 
+          {/* NOTIFICATION PANEL */}
+
+          {showNotifications && (
+            <div
+              className="
+                fixed
+                z-[100]
+                top-16
+                left-2
+                right-2
+                w-auto
+                max-w-none
+                bg-white
+                border border-gray-200
+                rounded-2xl
+                shadow-2xl
+                overflow-hidden
+                flex flex-col
+
+                max-h-[calc(100dvh-80px)]
+
+                sm:absolute
+                sm:left-auto
+                sm:right-0
+                sm:top-14
+                sm:w-[390px]
+                sm:max-w-[calc(100vw-24px)]
+                sm:max-h-[min(650px,calc(100dvh-100px))]
+              "
+            >
               {/* HEADER */}
 
-              <div className="flex items-center justify-between p-4 border-b border-gray-100">
+              <div className="flex items-center justify-between gap-2 p-4 border-b border-gray-100 shrink-0">
                 <div>
                   <h3 className="font-bold text-gray-800">
                     Notifications
@@ -440,9 +472,9 @@ function Header({ setIsOpen }) {
                   <button
                     type="button"
                     onClick={fetchNotifications}
-                    title="Refresh notifications"
                     disabled={loading}
-                    className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition disabled:opacity-50"
+                    title="Refresh notifications"
+                    className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition"
                   >
                     <RefreshCw
                       size={17}
@@ -474,11 +506,11 @@ function Header({ setIsOpen }) {
 
               {/* FILTER TABS */}
 
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100 shrink-0">
                 <button
                   type="button"
                   onClick={() => setFilter("all")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition ${
                     filter === "all"
                       ? "bg-emerald-600 text-white"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -490,7 +522,7 @@ function Header({ setIsOpen }) {
                 <button
                   type="button"
                   onClick={() => setFilter("unread")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition ${
                     filter === "unread"
                       ? "bg-emerald-600 text-white"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -500,9 +532,9 @@ function Header({ setIsOpen }) {
                 </button>
               </div>
 
-              {/* SEARCH INSIDE DROPDOWN */}
+              {/* SEARCH */}
 
-              <div className="px-4 py-3 border-b border-gray-100">
+              <div className="px-4 py-3 border-b border-gray-100 shrink-0">
                 <div className="relative">
                   <Search
                     size={16}
@@ -521,8 +553,7 @@ function Header({ setIsOpen }) {
 
               {/* NOTIFICATION LIST */}
 
-              <div className="max-h-[380px] overflow-y-auto">
-
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
                 {loading && notifications.length === 0 ? (
                   <div className="py-12 flex flex-col items-center gap-3">
                     <RefreshCw
@@ -545,14 +576,14 @@ function Header({ setIsOpen }) {
                       Unable to load notifications
                     </p>
 
-                    <p className="text-xs text-gray-500 mt-2">
+                    <p className="text-xs text-gray-500 mt-2 break-words">
                       {error}
                     </p>
 
                     <button
                       type="button"
                       onClick={fetchNotifications}
-                      className="mt-4 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                      className="mt-4 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
                     >
                       Try Again
                     </button>
@@ -568,8 +599,8 @@ function Header({ setIsOpen }) {
                       {searchQuery
                         ? "No matching notifications"
                         : filter === "unread"
-                        ? "No unread notifications"
-                        : "No Notifications"}
+                          ? "No unread notifications"
+                          : "No Notifications"}
                     </p>
 
                     <p className="text-xs text-gray-400 mt-1">
@@ -582,7 +613,7 @@ function Header({ setIsOpen }) {
                   filteredNotifications.map((notification) => (
                     <div
                       key={notification._id}
-                      className={`flex gap-3 p-4 border-b border-gray-50 hover:bg-gray-50 transition ${
+                      className={`flex gap-3 p-3 sm:p-4 border-b border-gray-50 hover:bg-gray-50 transition ${
                         !notification.isRead ? "bg-emerald-50/40" : ""
                       }`}
                     >
@@ -634,7 +665,7 @@ function Header({ setIsOpen }) {
                             type="button"
                             onClick={() => markAsRead(notification._id)}
                             title="Mark as read"
-                            className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                            className="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
                           >
                             <Check size={15} />
                           </button>
@@ -646,7 +677,7 @@ function Header({ setIsOpen }) {
                             deleteNotification(notification._id)
                           }
                           title="Delete notification"
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition"
+                          className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -658,8 +689,8 @@ function Header({ setIsOpen }) {
 
               {/* FOOTER */}
 
-              <div className="p-3 bg-gray-50 flex items-center justify-between">
-                <span className="text-[11px] text-gray-500">
+              <div className="p-3 bg-gray-50 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[10px] sm:text-[11px] text-gray-500">
                   Auto refresh: 30 seconds
                 </span>
 
@@ -668,7 +699,7 @@ function Header({ setIsOpen }) {
                   onClick={fetchNotifications}
                   className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
                 >
-                  Refresh Notifications
+                  Refresh
                 </button>
               </div>
             </div>
