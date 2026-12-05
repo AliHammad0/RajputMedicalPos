@@ -73,8 +73,10 @@ const getSaleTotal = (sale) =>
 const getDoctorPracticeFee = (sale) =>
   Math.max(0, Number(sale?.doctorPracticeFee || 0));
 
-const getCharityDonation = (sale) =>
-  Math.max(0, Number(sale?.charityDonation || 0));
+// Charity support is subsidy used to cover the medicine bill.
+// It is NOT extra income and must not be added to sales revenue.
+const getCharitySupport = (sale) =>
+  Math.max(0, Number(sale?.charityDonation || sale?.charitySupport || 0));
 
 const getPaidAmount = (sale) => {
   const netTotal = getSaleTotal(sale);
@@ -501,7 +503,7 @@ function Dashboard() {
     0
   );
 
-  // Doctor practice fee and charity collection
+  // Doctor practice fee and charity support summary
   const totalDoctorPracticeFee = sales.reduce(
     (total, sale) => total + getDoctorPracticeFee(sale),
     0
@@ -512,13 +514,13 @@ function Dashboard() {
     0
   );
 
-  const totalCharityDonation = sales.reduce(
-    (total, sale) => total + getCharityDonation(sale),
+  const totalCharitySupport = sales.reduce(
+    (total, sale) => total + getCharitySupport(sale),
     0
   );
 
-  const currentMonthCharityDonation = currentMonthSales.reduce(
-    (total, sale) => total + getCharityDonation(sale),
+  const currentMonthCharitySupport = currentMonthSales.reduce(
+    (total, sale) => total + getCharitySupport(sale),
     0
   );
 
@@ -812,9 +814,9 @@ function Dashboard() {
                           Doctor Practice Fee: {formatPrice(getDoctorPracticeFee(record))}
                         </p>
                       )}
-                      {getCharityDonation(record) > 0 && (
+                      {getCharitySupport(record) > 0 && (
                         <p className="font-medium text-rose-700">
-                          Charity Donation: {formatPrice(getCharityDonation(record))}
+                          Charity Support Given: {formatPrice(getCharitySupport(record))}
                         </p>
                       )}
                     </div>
@@ -1159,14 +1161,14 @@ function Dashboard() {
             </div>
           </section>
 
-          {/* DOCTOR FEE & CHARITY COLLECTIONS */}
+          {/* DOCTOR FEE & CHARITY SUPPORT */}
           <section className="mb-8 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-5">
               <h3 className="text-lg font-bold text-gray-800">
-                Additional Collections
+                Doctor Fee & Charity Support
               </h3>
               <p className="mt-1 text-xs text-gray-500">
-                Doctor practice fee and charity amounts recorded with sales
+                Doctor practice fee and charity support recorded with sales. Charity support is used to reduce the customer payable amount, not counted as extra income.
               </p>
             </div>
 
@@ -1193,18 +1195,18 @@ function Dashboard() {
               <div className="rounded-xl border border-rose-100 bg-rose-50 p-4">
                 <div className="flex items-center gap-2 text-rose-700">
                   <HeartPulse size={18} />
-                  <p className="text-xs font-semibold">Charity Donation</p>
+                  <p className="text-xs font-semibold">Charity Support Given</p>
                 </div>
                 <p className="mt-3 break-words text-xl font-bold text-rose-900">
-                  {loading ? "..." : formatPrice(currentMonthCharityDonation)}
+                  {loading ? "..." : formatPrice(currentMonthCharitySupport)}
                 </p>
                 <p className="mt-1 text-xs text-rose-700">
-                  This month
+                  This month support given
                 </p>
                 <div className="mt-3 border-t border-rose-200 pt-3">
-                  <p className="text-xs text-rose-700">All-time collected</p>
+                  <p className="text-xs text-rose-700">All-time support given</p>
                   <p className="mt-1 font-bold text-rose-900">
-                    {loading ? "..." : formatPrice(totalCharityDonation)}
+                    {loading ? "..." : formatPrice(totalCharitySupport)}
                   </p>
                 </div>
               </div>
@@ -1520,9 +1522,9 @@ function Dashboard() {
                         </p>
                       </div>
                       <div className="rounded-xl border border-rose-100 bg-rose-50 p-3">
-                        <p className="text-xs text-rose-700">Charity Donation — This Month</p>
+                        <p className="text-xs text-rose-700">Charity Support Given — This Month</p>
                         <p className="mt-1 font-bold text-rose-900">
-                          {formatPrice(currentMonthCharityDonation)}
+                          {formatPrice(currentMonthCharitySupport)}
                         </p>
                       </div>
                     </div>
@@ -1535,9 +1537,9 @@ function Dashboard() {
                         </p>
                       </div>
                       <div className="rounded-xl border border-rose-100 p-3">
-                        <p className="text-xs text-rose-700">Charity Donation — All Time</p>
+                        <p className="text-xs text-rose-700">Charity Support Given — All Time</p>
                         <p className="mt-1 font-bold text-rose-900">
-                          {formatPrice(totalCharityDonation)}
+                          {formatPrice(totalCharitySupport)}
                         </p>
                       </div>
                     </div>
