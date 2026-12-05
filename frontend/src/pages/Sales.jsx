@@ -304,17 +304,28 @@ export default function Sales() {
     Number(doctorPracticeFee) || 0
   );
 
+  // Charity medicine bill ko cover karegi, extra charge nahi banegi.
+  // Charity sirf discount ke baad medicine amount tak apply hogi.
   const charityAmount = Math.max(
     0,
     Number(charityDonation) || 0
   );
 
+  const medicineAmountAfterDiscount = Math.max(
+    0,
+    subtotal - discountAmount
+  );
+
+  const charityAppliedAmount = Math.min(
+    charityAmount,
+    medicineAmountAfterDiscount
+  );
+
   const total = Math.max(
     0,
-    subtotal -
-      discountAmount +
-      doctorFeeAmount +
-      charityAmount
+    medicineAmountAfterDiscount -
+      charityAppliedAmount +
+      doctorFeeAmount
   );
 
   const totalItems = cart.reduce(
@@ -637,7 +648,10 @@ export default function Sales() {
 
         // New fields
         doctorPracticeFee: Number(doctorFeeAmount),
-        charityDonation: Number(charityAmount),
+        // Backend ko sirf actual applied charity support bhejein.
+        charityDonation: Number(charityAppliedAmount),
+        charityAppliedAmount: Number(charityAppliedAmount),
+        total: Number(total),
 
         payment: paymentMethod,
         paidAmount: Number(actualPaidAmount),
@@ -717,7 +731,9 @@ export default function Sales() {
     completedSale?.doctorPracticeFee ?? doctorFeeAmount;
 
   const receiptCharity =
-    completedSale?.charityDonation ?? charityAmount;
+    completedSale?.charityAppliedAmount ??
+    completedSale?.charityDonation ??
+    charityAppliedAmount;
 
   const receiptTotal =
     completedSale?.total ?? total;
@@ -1613,8 +1629,12 @@ export default function Sales() {
               </div>
 
               <p className="mt-2 text-[11px] text-amber-700">
-                Customer ki taraf se optional charity donation.
+                Charity se medicine ka bill cover hoga. Yeh amount customer ke bill mein extra add nahi hogi.
               </p>
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-xs">
+                <span className="text-amber-800">Medicine bill covered</span>
+                <span className="font-bold text-amber-900">{formatPrice(charityAppliedAmount)}</span>
+              </div>
             </div>
 
             {/* TOTAL */}
@@ -1653,10 +1673,10 @@ export default function Sales() {
 
                 <div className="flex justify-between">
                   <span className="text-gray-600">
-                    Charity Donation
+                    Charity Support (Bill Covered)
                   </span>
-                  <span className="font-semibold">
-                    {formatPrice(charityAmount)}
+                  <span className="font-semibold text-emerald-700">
+                    - {formatPrice(charityAppliedAmount)}
                   </span>
                 </div>
 
@@ -1687,7 +1707,7 @@ export default function Sales() {
               </div>
 
               <p className="mt-2 text-[10px] text-gray-500">
-                Doctor fee aur charity medicine profit mein include nahi hain.
+                Charity medicine bill ko cover karti hai; doctor fee alag add hoti hai.
               </p>
             </div>
 
@@ -1942,8 +1962,8 @@ export default function Sales() {
                 </span>
               </div>
 
-              <div className="flex justify-between text-amber-700">
-                <span>Charity Donation</span>
+              <div className="flex justify-between text-emerald-700">
+                <span>Charity Support (Medicine Covered)</span>
                 <span className="font-semibold">
                   {formatPrice(receiptCharity)}
                 </span>
