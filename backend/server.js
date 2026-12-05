@@ -13,6 +13,7 @@ import purchaseRoutes from "./routes/purchaseRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import settingsRoutes from "./routes/settingsRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
+import backupRoutes from "./routes/backupRoutes.js";
 
 const app = express();
 
@@ -77,6 +78,7 @@ app.use("/api/customers", customerRoutes);
 app.use("/api/purchases", purchaseRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/backup", backupRoutes);
 
 // ============================================
 // NOT FOUND
