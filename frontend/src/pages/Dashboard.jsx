@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -69,14 +68,61 @@ const getOriginalSaleTotal = (sale) =>
 const getSaleTotal = (sale) =>
   Math.max(0, getOriginalSaleTotal(sale) - getRefundedAmount(sale));
 
-// Extra amounts collected with a sale (not medicine profit)
+// Extra amount collected with a sale
 const getDoctorPracticeFee = (sale) =>
   Math.max(0, Number(sale?.doctorPracticeFee || 0));
 
-// Charity support is subsidy used to cover the medicine bill.
-// It is NOT extra income and must not be added to sales revenue.
-const getCharitySupport = (sale) =>
-  Math.max(0, Number(sale?.charityDonation || sale?.charitySupport || 0));
+// Charity support: medicine bill mein di gayi subsidy.
+// Is amount ko extra sales income nahi samjha jayega.
+const getCharitySupport = (sale) => {
+  if (!sale) return 0;
+
+  const possibleFields = [
+    sale.charityAppliedAmount,
+    sale.charityDonation,
+    sale.charitySupport,
+    sale.charityAmount,
+    sale.donationAmount,
+    sale.charityDiscount,
+    sale.charitySubsidy,
+    sale.charityGiven,
+    sale.charityContribution,
+    sale.charityPaid,
+  ];
+
+  for (const value of possibleFields) {
+    if (value !== undefined && value !== null && value !== "") {
+      const amount = Number(value);
+
+      if (Number.isFinite(amount) && amount > 0) {
+        return amount;
+      }
+    }
+  }
+
+  const nestedCharity =
+    sale.charity ||
+    sale.donation ||
+    sale.charityDetails ||
+    sale.donationDetails;
+
+  if (nestedCharity && typeof nestedCharity === "object") {
+    const nestedAmount =
+      nestedCharity.amount ??
+      nestedCharity.value ??
+      nestedCharity.appliedAmount ??
+      nestedCharity.charityAppliedAmount ??
+      nestedCharity.donationAmount;
+
+    const amount = Number(nestedAmount);
+
+    if (Number.isFinite(amount) && amount > 0) {
+      return amount;
+    }
+  }
+
+  return 0;
+};
 
 const getPaidAmount = (sale) => {
   const netTotal = getSaleTotal(sale);
@@ -257,7 +303,7 @@ function Dashboard() {
     }
   }, [navigate]);
 
-  // 2 seconds medical animation
+  // Medical animation
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowMedicalIntro(false);
@@ -809,11 +855,13 @@ function Dashboard() {
                       <p className="text-gray-500">
                         Profit: {formatPrice(profit)}
                       </p>
+
                       {getDoctorPracticeFee(record) > 0 && (
                         <p className="font-medium text-blue-700">
                           Doctor Practice Fee: {formatPrice(getDoctorPracticeFee(record))}
                         </p>
                       )}
+
                       {getCharitySupport(record) > 0 && (
                         <p className="font-medium text-rose-700">
                           Charity Support Given: {formatPrice(getCharitySupport(record))}
@@ -882,9 +930,7 @@ function Dashboard() {
     if (saleTab === "cash") return getDueAmount(sale) === 0;
     if (saleTab === "credit") return getDueAmount(sale) > 0;
     return true;
-  });
-
-  return (
+  });  return (
     <>
       {showMedicalIntro && <MedicalIntro />}
 
@@ -1168,7 +1214,9 @@ function Dashboard() {
                 Doctor Fee & Charity Support
               </h3>
               <p className="mt-1 text-xs text-gray-500">
-                Doctor practice fee and charity support recorded with sales. Charity support is used to reduce the customer payable amount, not counted as extra income.
+                Doctor practice fee and charity support recorded with sales.
+                Charity support reduces the customer payable amount and is not
+                counted as extra income.
               </p>
             </div>
 
@@ -1516,13 +1564,18 @@ function Dashboard() {
 
                     <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
-                        <p className="text-xs text-blue-700">Doctor Practice Fee — This Month</p>
+                        <p className="text-xs text-blue-700">
+                          Doctor Practice Fee — This Month
+                        </p>
                         <p className="mt-1 font-bold text-blue-900">
                           {formatPrice(currentMonthDoctorPracticeFee)}
                         </p>
                       </div>
+
                       <div className="rounded-xl border border-rose-100 bg-rose-50 p-3">
-                        <p className="text-xs text-rose-700">Charity Support Given — This Month</p>
+                        <p className="text-xs text-rose-700">
+                          Charity Support Given — This Month
+                        </p>
                         <p className="mt-1 font-bold text-rose-900">
                           {formatPrice(currentMonthCharitySupport)}
                         </p>
@@ -1531,13 +1584,18 @@ function Dashboard() {
 
                     <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="rounded-xl border border-blue-100 p-3">
-                        <p className="text-xs text-blue-700">Doctor Practice Fee — All Time</p>
+                        <p className="text-xs text-blue-700">
+                          Doctor Practice Fee — All Time
+                        </p>
                         <p className="mt-1 font-bold text-blue-900">
                           {formatPrice(totalDoctorPracticeFee)}
                         </p>
                       </div>
+
                       <div className="rounded-xl border border-rose-100 p-3">
-                        <p className="text-xs text-rose-700">Charity Support Given — All Time</p>
+                        <p className="text-xs text-rose-700">
+                          Charity Support Given — All Time
+                        </p>
                         <p className="mt-1 font-bold text-rose-900">
                           {formatPrice(totalCharitySupport)}
                         </p>
