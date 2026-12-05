@@ -69,6 +69,13 @@ const getOriginalSaleTotal = (sale) =>
 const getSaleTotal = (sale) =>
   Math.max(0, getOriginalSaleTotal(sale) - getRefundedAmount(sale));
 
+// Extra amounts collected with a sale (not medicine profit)
+const getDoctorPracticeFee = (sale) =>
+  Math.max(0, Number(sale?.doctorPracticeFee || 0));
+
+const getCharityDonation = (sale) =>
+  Math.max(0, Number(sale?.charityDonation || 0));
+
 const getPaidAmount = (sale) => {
   const netTotal = getSaleTotal(sale);
 
@@ -494,6 +501,27 @@ function Dashboard() {
     0
   );
 
+  // Doctor practice fee and charity collection
+  const totalDoctorPracticeFee = sales.reduce(
+    (total, sale) => total + getDoctorPracticeFee(sale),
+    0
+  );
+
+  const currentMonthDoctorPracticeFee = currentMonthSales.reduce(
+    (total, sale) => total + getDoctorPracticeFee(sale),
+    0
+  );
+
+  const totalCharityDonation = sales.reduce(
+    (total, sale) => total + getCharityDonation(sale),
+    0
+  );
+
+  const currentMonthCharityDonation = currentMonthSales.reduce(
+    (total, sale) => total + getCharityDonation(sale),
+    0
+  );
+
   // PURCHASES
   const totalPurchaseAmount = purchases
     .filter((purchase) => purchase.status !== "Cancelled")
@@ -779,6 +807,16 @@ function Dashboard() {
                       <p className="text-gray-500">
                         Profit: {formatPrice(profit)}
                       </p>
+                      {getDoctorPracticeFee(record) > 0 && (
+                        <p className="font-medium text-blue-700">
+                          Doctor Practice Fee: {formatPrice(getDoctorPracticeFee(record))}
+                        </p>
+                      )}
+                      {getCharityDonation(record) > 0 && (
+                        <p className="font-medium text-rose-700">
+                          Charity Donation: {formatPrice(getCharityDonation(record))}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <p className="mt-1 text-xs text-gray-500">
@@ -1121,6 +1159,58 @@ function Dashboard() {
             </div>
           </section>
 
+          {/* DOCTOR FEE & CHARITY COLLECTIONS */}
+          <section className="mb-8 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5">
+              <h3 className="text-lg font-bold text-gray-800">
+                Additional Collections
+              </h3>
+              <p className="mt-1 text-xs text-gray-500">
+                Doctor practice fee and charity amounts recorded with sales
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+                <div className="flex items-center gap-2 text-blue-700">
+                  <Stethoscope size={18} />
+                  <p className="text-xs font-semibold">Doctor Practice Fee</p>
+                </div>
+                <p className="mt-3 break-words text-xl font-bold text-blue-900">
+                  {loading ? "..." : formatPrice(currentMonthDoctorPracticeFee)}
+                </p>
+                <p className="mt-1 text-xs text-blue-700">
+                  This month
+                </p>
+                <div className="mt-3 border-t border-blue-200 pt-3">
+                  <p className="text-xs text-blue-700">All-time collected</p>
+                  <p className="mt-1 font-bold text-blue-900">
+                    {loading ? "..." : formatPrice(totalDoctorPracticeFee)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-rose-100 bg-rose-50 p-4">
+                <div className="flex items-center gap-2 text-rose-700">
+                  <HeartPulse size={18} />
+                  <p className="text-xs font-semibold">Charity Donation</p>
+                </div>
+                <p className="mt-3 break-words text-xl font-bold text-rose-900">
+                  {loading ? "..." : formatPrice(currentMonthCharityDonation)}
+                </p>
+                <p className="mt-1 text-xs text-rose-700">
+                  This month
+                </p>
+                <div className="mt-3 border-t border-rose-200 pt-3">
+                  <p className="text-xs text-rose-700">All-time collected</p>
+                  <p className="mt-1 font-bold text-rose-900">
+                    {loading ? "..." : formatPrice(totalCharityDonation)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* QUICK ACTIONS */}
           <section className="mb-8 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-6 flex items-center justify-between">
@@ -1418,6 +1508,36 @@ function Dashboard() {
                         </p>
                         <p className="mt-2 text-lg font-bold text-blue-900">
                           {formatPrice(currentSalesAmount)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
+                        <p className="text-xs text-blue-700">Doctor Practice Fee — This Month</p>
+                        <p className="mt-1 font-bold text-blue-900">
+                          {formatPrice(currentMonthDoctorPracticeFee)}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-rose-100 bg-rose-50 p-3">
+                        <p className="text-xs text-rose-700">Charity Donation — This Month</p>
+                        <p className="mt-1 font-bold text-rose-900">
+                          {formatPrice(currentMonthCharityDonation)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="rounded-xl border border-blue-100 p-3">
+                        <p className="text-xs text-blue-700">Doctor Practice Fee — All Time</p>
+                        <p className="mt-1 font-bold text-blue-900">
+                          {formatPrice(totalDoctorPracticeFee)}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-rose-100 p-3">
+                        <p className="text-xs text-rose-700">Charity Donation — All Time</p>
+                        <p className="mt-1 font-bold text-rose-900">
+                          {formatPrice(totalCharityDonation)}
                         </p>
                       </div>
                     </div>
