@@ -76,14 +76,10 @@ const adminMenuItems = [
 
 // ================================================
 // STAFF MENU
+// Dashboard Removed
 // ================================================
 
 const staffMenuItems = [
-  {
-    name: "Dashboard",
-    path: "/",
-    icon: LayoutDashboard,
-  },
   {
     name: "Point of Sale",
     path: "/sales",
@@ -108,7 +104,7 @@ const staffMenuItems = [
 function Sidebar({ isOpen, setIsOpen }) {
   const navigate = useNavigate();
 
-  // Current user
+  // Current User
   const getUser = () => {
     try {
       return JSON.parse(
