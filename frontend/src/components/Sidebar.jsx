@@ -90,6 +90,11 @@ const staffMenuItems = [
     path: "/customers",
     icon: Users,
   },
+   {
+    name: "Purchases",
+    path: "/purchases",
+    icon: Package,
+  },
   {
     name: "Sales History",
     path: "/sales-history",
