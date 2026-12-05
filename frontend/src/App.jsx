@@ -1,6 +1,11 @@
 
 import React from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
 
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -23,38 +28,97 @@ const App = () => {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Login */}
+
+        {/* Public Login */}
         <Route path="/login" element={<Login />} />
 
-        {/* Protected Admin Dashboard */}
-        <Route element={<ProtectedRoute adminOnly={true} />}>
+        {/* ================================= */}
+        {/* ADMIN + STAFF COMMON ACCESS */}
+        {/* ================================= */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={["admin", "staff"]}
+            />
+          }
+        >
           <Route element={<Layout />}>
+
             <Route path="/" element={<Dashboard />} />
-            <Route path="/medicines" element={<Medicines />} />
+
+            <Route path="/sales" element={<Sales />} />
+
             <Route path="/customers" element={<Customers />} />
 
-            {/* Customer Khata */}
+            <Route
+              path="/sales-history"
+              element={<SalesHistory />}
+            />
+
+          </Route>
+        </Route>
+
+        {/* ================================= */}
+        {/* ADMIN ONLY ACCESS */}
+        {/* ================================= */}
+
+        <Route
+          element={
+            <ProtectedRoute adminOnly={true} />
+          }
+        >
+          <Route element={<Layout />}>
+
+            <Route
+              path="/medicines"
+              element={<Medicines />}
+            />
+
             <Route
               path="/customer-ledger/:id"
               element={<CustomerLedger />}
             />
 
-            <Route path="/suppliers" element={<Suppliers />} />
-            <Route path="/sales" element={<Sales />} />
-            <Route path="/purchases" element={<Purchases />} />
-            <Route path="/categories" element={<Categories />} />
-            <Route path="/sales-history" element={<SalesHistory />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/reports" element={<Reports />} />
+            <Route
+              path="/suppliers"
+              element={<Suppliers />}
+            />
+
+            <Route
+              path="/purchases"
+              element={<Purchases />}
+            />
+
+            <Route
+              path="/categories"
+              element={<Categories />}
+            />
+
+            <Route
+              path="/settings"
+              element={<Settings />}
+            />
+
+            <Route
+              path="/reports"
+              element={<Reports />}
+            />
+
             <Route
               path="/supplier-ledger"
               element={<SupplierLedger />}
             />
+
           </Route>
         </Route>
 
         {/* Unknown URL */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
+
       </Routes>
     </BrowserRouter>
   );

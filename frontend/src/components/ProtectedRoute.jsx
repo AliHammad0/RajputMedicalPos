@@ -16,15 +16,8 @@ import {
   ShieldCheck,
   ArrowLeft,
   Fingerprint,
-  Activity,
-  Terminal,
   Zap,
-  AlertTriangle,
-  ScanLine,
-  Cpu,
-  Database,
-  Shield,
-  Radio,
+  Terminal,
 } from "lucide-react";
 
 // ================================================
@@ -32,9 +25,7 @@ import {
 // ================================================
 
 import SecurityScene from "../security/scene/SecurityScene";
-
 import SecurityHUD from "../security/ui/SecurityHUD";
-
 import SecurityBootSequence from "../security/ui/SecurityBootSequence";
 
 // ================================================
@@ -49,13 +40,12 @@ const SECURITY_CONFIG = {
 };
 
 // ================================================
-// SAFE ADMIN AUTHENTICATION
+// ROLE AUTHORIZATION
 // ================================================
 
-const checkAdminAuthorization = () => {
+const checkRoleAuthorization = (allowedRoles) => {
   try {
     const token = localStorage.getItem("token");
-
     const storedUser = localStorage.getItem("user");
 
     if (!token || !storedUser) {
@@ -67,7 +57,7 @@ const checkAdminAuthorization = () => {
     return Boolean(
       user &&
       typeof user === "object" &&
-      user.role === "admin"
+      allowedRoles.includes(user.role)
     );
   } catch (error) {
     console.error(
@@ -86,11 +76,11 @@ const checkAdminAuthorization = () => {
 const SecurityTerminal = () => {
   const messages = [
     "INITIALIZING SECURITY PROTOCOL...",
-    "CHECKING ADMINISTRATOR PERMISSIONS...",
+    "CHECKING USER PERMISSIONS...",
     "ACCESS RESTRICTION INTERFACE ACTIVE",
     "SESSION AUTHORIZATION REQUIRED",
     "SECURITY BARRIER ENGAGED",
-    "ADMINISTRATOR ACCESS NOT VERIFIED",
+    "USER ACCESS NOT VERIFIED",
     "PROTECTED ROUTE RESTRICTED",
     "AUTHENTICATION REQUIRED",
     "SECURITY MONITORING ACTIVE",
@@ -233,9 +223,7 @@ const SecurityStatusCard = ({
 const SecurityHeader = () => {
   return (
     <header className="relative z-30 flex w-full items-center justify-between gap-4 border-b border-red-500/20 bg-[#05070c]/90 px-4 py-4 backdrop-blur-xl sm:px-7">
-
       <div className="flex items-center gap-3">
-
         <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-red-500/40 bg-red-950/40 shadow-[0_0_25px_rgba(255,0,35,0.15)]">
           <ShieldAlert
             size={23}
@@ -254,7 +242,6 @@ const SecurityHeader = () => {
             {SECURITY_CONFIG.systemName}
           </p>
         </div>
-
       </div>
 
       <div className="hidden items-center gap-3 rounded-full border border-red-500/25 bg-red-950/20 px-4 py-2 sm:flex">
@@ -278,7 +265,6 @@ const SecurityHeader = () => {
           v{SECURITY_CONFIG.version}
         </p>
       </div>
-
     </header>
   );
 };
@@ -290,7 +276,6 @@ const SecurityHeader = () => {
 const AccessDeniedHero = () => {
   return (
     <div className="relative text-center lg:text-left">
-
       <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-950/30 px-4 py-2">
         <Zap
           size={13}
@@ -303,9 +288,8 @@ const AccessDeniedHero = () => {
       </div>
 
       <div className="relative">
-
         <p className="mb-3 text-[10px] font-bold tracking-[0.4em] text-gray-500">
-          ADMINISTRATOR AUTHENTICATION
+          AUTHENTICATION REQUIRED
         </p>
 
         <h2 className="text-5xl font-black leading-[0.95] tracking-[-0.06em] sm:text-7xl xl:text-8xl">
@@ -315,19 +299,16 @@ const AccessDeniedHero = () => {
             DENIED
           </span>
         </h2>
-
       </div>
 
       <div className="mx-auto mt-7 h-px w-32 bg-gradient-to-r from-transparent via-red-500 to-transparent lg:mx-0" />
 
       <p className="mx-auto mt-7 max-w-md text-sm leading-7 text-gray-400 lg:mx-0">
         Your current session does not have the required
-        administrator permissions to enter this protected
-        environment.
+        permissions to enter this protected environment.
       </p>
 
       <div className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-
         <div className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-950/20 px-3 py-2">
           <Lock
             size={13}
@@ -335,7 +316,7 @@ const AccessDeniedHero = () => {
           />
 
           <span className="text-[8px] font-bold tracking-widest text-red-300">
-            ADMIN ACCESS REQUIRED
+            AUTHORIZED ACCESS REQUIRED
           </span>
         </div>
 
@@ -349,9 +330,7 @@ const AccessDeniedHero = () => {
             IDENTITY NOT VERIFIED
           </span>
         </div>
-
       </div>
-
     </div>
   );
 };
@@ -363,11 +342,9 @@ const AccessDeniedHero = () => {
 const SecurityTerminalPanel = () => {
   return (
     <div className="relative overflow-hidden rounded-2xl border border-red-500/25 bg-[#080b12]/95 p-5 shadow-[0_0_50px_rgba(255,0,35,0.08)] backdrop-blur-2xl sm:p-6">
-
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-red-500 to-transparent" />
 
       <div className="mb-6 flex items-center justify-between border-b border-white/[0.07] pb-4">
-
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30">
             <Terminal
@@ -394,7 +371,6 @@ const SecurityTerminalPanel = () => {
             MONITORING
           </span>
         </div>
-
       </div>
 
       <div className="min-h-[155px]">
@@ -404,7 +380,6 @@ const SecurityTerminalPanel = () => {
       <div className="my-5 h-px bg-white/[0.07]" />
 
       <div className="grid grid-cols-2 gap-3">
-
         <SecurityStatusCard
           icon={Lock}
           title="ACCESS STATUS"
@@ -432,9 +407,7 @@ const SecurityTerminalPanel = () => {
           value="ENABLED"
           color="green"
         />
-
       </div>
-
     </div>
   );
 };
@@ -443,9 +416,7 @@ const SecurityTerminalPanel = () => {
 // RETURN TO LOGIN BUTTON
 // ================================================
 
-const ReturnToLoginButton = ({
-  onClick,
-}) => {
+const ReturnToLoginButton = ({ onClick }) => {
   return (
     <button
       type="button"
@@ -489,14 +460,13 @@ const ReturnToLoginButton = ({
 const SecurityFooter = () => {
   return (
     <footer className="relative z-30 mt-auto flex w-full flex-col items-center justify-between gap-3 border-t border-red-900/30 bg-[#05070c]/85 px-5 py-4 text-center backdrop-blur-xl sm:flex-row sm:text-left">
-
       <div>
         <p className="text-[8px] font-bold tracking-[0.2em] text-gray-400">
           MEDIPOS SECURITY SYSTEM
         </p>
 
         <p className="mt-1 text-[7px] tracking-widest text-gray-600">
-          PROTECTED ADMINISTRATOR ENVIRONMENT
+          PROTECTED USER ENVIRONMENT
         </p>
       </div>
 
@@ -514,7 +484,6 @@ const SecurityFooter = () => {
       <p className="text-[7px] tracking-widest text-gray-600">
         VISUAL SECURITY SIMULATION
       </p>
-
     </footer>
   );
 };
@@ -523,31 +492,27 @@ const SecurityFooter = () => {
 // MAIN PROTECTED ROUTE
 // ================================================
 
-const ProtectedRoute = () => {
+const ProtectedRoute = ({
+  adminOnly = false,
+  allowedRoles,
+}) => {
   const navigate = useNavigate();
 
-  // --------------------------------------------
-  // AUTHORIZATION
-  // --------------------------------------------
+  const roles =
+    allowedRoles ||
+    (adminOnly
+      ? ["admin"]
+      : ["admin", "staff"]);
 
-  const [authorized] = useState(
-    checkAdminAuthorization
+  const [authorized] = useState(() =>
+    checkRoleAuthorization(roles)
   );
 
-  // --------------------------------------------
-  // BOOT SEQUENCE STATE
-  // --------------------------------------------
-
-  const [bootComplete, setBootComplete] =
-    useState(false);
+  const [bootComplete, setBootComplete] = useState(false);
 
   const handleBootComplete = useCallback(() => {
     setBootComplete(true);
   }, []);
-
-  // --------------------------------------------
-  // RETURN TO LOGIN
-  // --------------------------------------------
 
   const handleReturn = useCallback(() => {
     localStorage.removeItem("token");
@@ -560,18 +525,12 @@ const ProtectedRoute = () => {
     });
   }, [navigate]);
 
-  // --------------------------------------------
-  // AUTHORIZED ADMIN
-  // --------------------------------------------
-
+  // Authorized user
   if (authorized) {
     return <Outlet />;
   }
 
-  // --------------------------------------------
-  // BOOT SCREEN
-  // --------------------------------------------
-
+  // Security boot sequence
   if (!bootComplete) {
     return (
       <SecurityBootSequence
@@ -580,43 +539,23 @@ const ProtectedRoute = () => {
     );
   }
 
-  // --------------------------------------------
-  // UNAUTHORIZED SECURITY SCREEN
-  // --------------------------------------------
-
+  // Access denied screen
   return (
     <main className="relative flex min-h-screen flex-col overflow-hidden bg-[#03050a] font-[Arial] text-white">
-
-      {/* 3D SECURITY BACKGROUND */}
-
       <SecurityScene />
-
-      {/* DARK CINEMATIC OVERLAY */}
 
       <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_center,rgba(8,10,20,0.12)_0%,rgba(3,5,10,0.82)_100%)]" />
 
-      {/* RED GRID */}
-
       <div className="pointer-events-none absolute inset-0 z-[2] bg-[linear-gradient(rgba(255,0,30,0.09)_1px,transparent_1px),linear-gradient(90deg,rgba(255,0,30,0.09)_1px,transparent_1px)] bg-[size:55px_55px] opacity-30" />
-
-      {/* SECURITY HUD */}
 
       <div className="pointer-events-none absolute inset-0 z-[5] opacity-35">
         <SecurityHUD />
       </div>
 
-      {/* TOP HEADER */}
-
       <SecurityHeader />
 
-      {/* MAIN CONTENT */}
-
       <section className="relative z-30 flex flex-1 items-center justify-center px-4 py-10 sm:px-7 lg:px-10">
-
         <div className="mx-auto grid w-full max-w-7xl items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] xl:gap-16">
-
-          {/* LEFT CONTENT */}
-
           <div className="order-2 lg:order-1">
             <AccessDeniedHero />
 
@@ -627,20 +566,13 @@ const ProtectedRoute = () => {
             </div>
           </div>
 
-          {/* RIGHT TERMINAL */}
-
           <div className="order-1 mx-auto w-full max-w-lg lg:order-2">
             <SecurityTerminalPanel />
           </div>
-
         </div>
-
       </section>
 
-      {/* BOTTOM FOOTER */}
-
       <SecurityFooter />
-
     </main>
   );
 };

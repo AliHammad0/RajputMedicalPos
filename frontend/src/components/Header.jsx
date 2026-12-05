@@ -1,6 +1,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+
 import {
   Bell,
   Search,
@@ -20,6 +22,7 @@ import {
   UserRound,
   BriefcaseBusiness,
 } from "lucide-react";
+
 import logo from "../assets/Doctor.jpeg";
 
 // ============================================
@@ -40,6 +43,8 @@ const NOTIFICATIONS_API = `${API_BASE_URL}/api/notifications`;
 // ============================================
 
 function Header({ setIsOpen }) {
+  const navigate = useNavigate();
+
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -59,21 +64,41 @@ function Header({ setIsOpen }) {
 
   const getUser = () => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      const user = JSON.parse(
+        localStorage.getItem("user") || "{}"
+      );
 
       return {
-        name: user.name || localStorage.getItem("name") || "Admin",
-        role: user.role || "Administrator",
+        name:
+          user.name ||
+          localStorage.getItem("name") ||
+          "User",
+
+        role: user.role || "staff",
       };
     } catch {
       return {
-        name: localStorage.getItem("name") || "Admin",
-        role: "Administrator",
+        name: localStorage.getItem("name") || "User",
+        role: "staff",
       };
     }
   };
 
   const currentUser = getUser();
+
+  const isAdmin = currentUser.role === "admin";
+  const isStaff = currentUser.role === "staff";
+
+  // ============================================
+  // STAFF MODE / POS NAVIGATION
+  // ============================================
+
+  const handleStaffMode = () => {
+    setShowNotifications(false);
+    setIsOpen?.(false);
+
+    navigate("/sales");
+  };
 
   // ============================================
   // AUTH HEADERS
@@ -84,7 +109,9 @@ function Header({ setIsOpen }) {
 
     return {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token
+        ? { Authorization: `Bearer ${token}` }
+        : {}),
     };
   };
 
@@ -110,16 +137,23 @@ function Header({ setIsOpen }) {
         );
       }
 
-      const data = Array.isArray(result.data) ? result.data : [];
+      const data = Array.isArray(result.data)
+        ? result.data
+        : [];
 
       setNotifications(data);
+
       setUnreadCount(
         result.unreadCount ??
           data.filter((item) => !item.isRead).length
       );
     } catch (err) {
       console.error("Notification fetch error:", err);
-      setError(err.message || "Unable to connect to notification service.");
+
+      setError(
+        err.message ||
+          "Unable to connect to notification service."
+      );
     } finally {
       setLoading(false);
     }
@@ -132,7 +166,10 @@ function Header({ setIsOpen }) {
   useEffect(() => {
     fetchNotifications();
 
-    const interval = setInterval(fetchNotifications, 30000);
+    const interval = setInterval(
+      fetchNotifications,
+      30000
+    );
 
     return () => clearInterval(interval);
   }, []);
@@ -149,7 +186,10 @@ function Header({ setIsOpen }) {
       const clickedInsidePanel =
         panelRef.current?.contains(event.target);
 
-      if (!clickedInsideBell && !clickedInsidePanel) {
+      if (
+        !clickedInsideBell &&
+        !clickedInsidePanel
+      ) {
         setShowNotifications(false);
       }
     };
@@ -160,14 +200,36 @@ function Header({ setIsOpen }) {
       }
     };
 
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("touchstart", handleOutsideClick);
-    document.addEventListener("keydown", handleEscape);
+    document.addEventListener(
+      "mousedown",
+      handleOutsideClick
+    );
+
+    document.addEventListener(
+      "touchstart",
+      handleOutsideClick
+    );
+
+    document.addEventListener(
+      "keydown",
+      handleEscape
+    );
 
     return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("touchstart", handleOutsideClick);
-      document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener(
+        "mousedown",
+        handleOutsideClick
+      );
+
+      document.removeEventListener(
+        "touchstart",
+        handleOutsideClick
+      );
+
+      document.removeEventListener(
+        "keydown",
+        handleEscape
+      );
     };
   }, []);
 
@@ -177,20 +239,29 @@ function Header({ setIsOpen }) {
 
   const markAsRead = async (id) => {
     try {
-      const response = await fetch(`${NOTIFICATIONS_API}/${id}/read`, {
-        method: "PATCH",
-        headers: getHeaders(),
-      });
+      const response = await fetch(
+        `${NOTIFICATIONS_API}/${id}/read`,
+        {
+          method: "PATCH",
+          headers: getHeaders(),
+        }
+      );
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to mark as read.");
+        throw new Error(
+          result.message || "Unable to mark as read."
+        );
       }
 
       await fetchNotifications();
     } catch (err) {
-      console.error("Mark notification read error:", err);
+      console.error(
+        "Mark notification read error:",
+        err
+      );
+
       setError(err.message);
     }
   };
@@ -201,15 +272,20 @@ function Header({ setIsOpen }) {
 
   const markAllAsRead = async () => {
     try {
-      const response = await fetch(`${NOTIFICATIONS_API}/read-all`, {
-        method: "PATCH",
-        headers: getHeaders(),
-      });
+      const response = await fetch(
+        `${NOTIFICATIONS_API}/read-all`,
+        {
+          method: "PATCH",
+          headers: getHeaders(),
+        }
+      );
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to mark all as read.");
+        throw new Error(
+          result.message || "Unable to mark all as read."
+        );
       }
 
       await fetchNotifications();
@@ -225,20 +301,29 @@ function Header({ setIsOpen }) {
 
   const deleteNotification = async (id) => {
     try {
-      const response = await fetch(`${NOTIFICATIONS_API}/${id}`, {
-        method: "DELETE",
-        headers: getHeaders(),
-      });
+      const response = await fetch(
+        `${NOTIFICATIONS_API}/${id}`,
+        {
+          method: "DELETE",
+          headers: getHeaders(),
+        }
+      );
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to delete notification.");
+        throw new Error(
+          result.message || "Unable to delete notification."
+        );
       }
 
       await fetchNotifications();
     } catch (err) {
-      console.error("Delete notification error:", err);
+      console.error(
+        "Delete notification error:",
+        err
+      );
+
       setError(err.message);
     }
   };
@@ -250,19 +335,44 @@ function Header({ setIsOpen }) {
   const getNotificationIcon = (type) => {
     switch (type) {
       case "Low Stock":
-        return <Package size={19} className="text-orange-600" />;
+        return (
+          <Package
+            size={19}
+            className="text-orange-600"
+          />
+        );
 
       case "Expiry":
-        return <AlertTriangle size={19} className="text-red-600" />;
+        return (
+          <AlertTriangle
+            size={19}
+            className="text-red-600"
+          />
+        );
 
       case "New Sale":
-        return <ShoppingCart size={19} className="text-emerald-600" />;
+        return (
+          <ShoppingCart
+            size={19}
+            className="text-emerald-600"
+          />
+        );
 
       case "New Purchase":
-        return <Package size={19} className="text-blue-600" />;
+        return (
+          <Package
+            size={19}
+            className="text-blue-600"
+          />
+        );
 
       default:
-        return <Bell size={19} className="text-gray-500" />;
+        return (
+          <Bell
+            size={19}
+            className="text-gray-500"
+          />
+        );
     }
   };
 
@@ -298,7 +408,9 @@ function Header({ setIsOpen }) {
 
     const notificationDate = new Date(date);
 
-    if (Number.isNaN(notificationDate.getTime())) return "";
+    if (Number.isNaN(notificationDate.getTime())) {
+      return "";
+    }
 
     return notificationDate.toLocaleString("en-PK", {
       day: "2-digit",
@@ -313,30 +425,42 @@ function Header({ setIsOpen }) {
   // FILTER NOTIFICATIONS
   // ============================================
 
-  const filteredNotifications = notifications.filter((notification) => {
-    const matchesFilter =
-      filter === "all" ||
-      (filter === "unread" && !notification.isRead);
+  const filteredNotifications = notifications.filter(
+    (notification) => {
+      const matchesFilter =
+        filter === "all" ||
+        (filter === "unread" &&
+          !notification.isRead);
 
-    const searchText = searchQuery.toLowerCase();
+      const searchText = searchQuery.toLowerCase();
 
-    const matchesSearch =
-      (notification.title || "").toLowerCase().includes(searchText) ||
-      (notification.message || "").toLowerCase().includes(searchText) ||
-      (notification.type || "").toLowerCase().includes(searchText);
+      const matchesSearch =
+        (notification.title || "")
+          .toLowerCase()
+          .includes(searchText) ||
+        (notification.message || "")
+          .toLowerCase()
+          .includes(searchText) ||
+        (notification.type || "")
+          .toLowerCase()
+          .includes(searchText);
 
-    return matchesFilter && matchesSearch;
-  });
+      return matchesFilter && matchesSearch;
+    }
+  );
 
   // ============================================
   // DATE
   // ============================================
 
-  const currentDate = new Date().toLocaleDateString("en-PK", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const currentDate = new Date().toLocaleDateString(
+    "en-PK",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }
+  );
 
   // ============================================
   // NOTIFICATION PANEL
@@ -347,7 +471,9 @@ function Header({ setIsOpen }) {
         <>
           <div
             className="fixed inset-0 z-[9998] bg-black/30 sm:bg-transparent"
-            onClick={() => setShowNotifications(false)}
+            onClick={() =>
+              setShowNotifications(false)
+            }
           />
 
           <div
@@ -394,7 +520,9 @@ function Header({ setIsOpen }) {
                 >
                   <RefreshCw
                     size={17}
-                    className={loading ? "animate-spin" : ""}
+                    className={
+                      loading ? "animate-spin" : ""
+                    }
                   />
                 </button>
 
@@ -411,7 +539,9 @@ function Header({ setIsOpen }) {
 
                 <button
                   type="button"
-                  onClick={() => setShowNotifications(false)}
+                  onClick={() =>
+                    setShowNotifications(false)
+                  }
                   className="p-2 rounded-lg text-gray-400 hover:bg-gray-100 transition"
                   aria-label="Close notifications"
                 >
@@ -460,7 +590,9 @@ function Header({ setIsOpen }) {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) =>
+                    setSearchQuery(e.target.value)
+                  }
                   placeholder="Search notifications..."
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2.5 text-xs outline-none focus:border-emerald-500 transition"
                 />
@@ -526,74 +658,87 @@ function Header({ setIsOpen }) {
                   </p>
                 </div>
               ) : (
-                filteredNotifications.map((notification) => (
-                  <div
-                    key={notification._id}
-                    className={`flex gap-3 p-3 sm:p-4 border-b border-gray-50 hover:bg-gray-50 transition ${
-                      !notification.isRead ? "bg-emerald-50/40" : ""
-                    }`}
-                  >
+                filteredNotifications.map(
+                  (notification) => (
                     <div
-                      className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${getNotificationBackground(
-                        notification.type
-                      )}`}
+                      key={notification._id}
+                      className={`flex gap-3 p-3 sm:p-4 border-b border-gray-50 hover:bg-gray-50 transition ${
+                        !notification.isRead
+                          ? "bg-emerald-50/40"
+                          : ""
+                      }`}
                     >
-                      {getNotificationIcon(notification.type)}
-                    </div>
-
-                    <div
-                      className="flex-1 min-w-0 cursor-pointer"
-                      onClick={() => {
-                        if (!notification.isRead) {
-                          markAsRead(notification._id);
-                        }
-                      }}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-semibold text-gray-800 break-words">
-                          {notification.title || "Notification"}
-                        </p>
-
-                        {!notification.isRead && (
-                          <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-500 mt-1.5" />
+                      <div
+                        className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${getNotificationBackground(
+                          notification.type
+                        )}`}
+                      >
+                        {getNotificationIcon(
+                          notification.type
                         )}
                       </div>
 
-                      <p className="text-xs text-gray-500 mt-1 leading-5 break-words">
-                        {notification.message}
-                      </p>
+                      <div
+                        className="flex-1 min-w-0 cursor-pointer"
+                        onClick={() => {
+                          if (!notification.isRead) {
+                            markAsRead(notification._id);
+                          }
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-gray-800 break-words">
+                            {notification.title ||
+                              "Notification"}
+                          </p>
 
-                      <div className="flex items-center gap-1 mt-2 text-[10px] text-gray-400">
-                        <Clock size={11} />
-                        {formatTime(notification.createdAt)}
+                          {!notification.isRead && (
+                            <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-500 mt-1.5" />
+                          )}
+                        </div>
+
+                        <p className="text-xs text-gray-500 mt-1 leading-5 break-words">
+                          {notification.message}
+                        </p>
+
+                        <div className="flex items-center gap-1 mt-2 text-[10px] text-gray-400">
+                          <Clock size={11} />
+                          {formatTime(
+                            notification.createdAt
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-col gap-1 shrink-0">
-                      {!notification.isRead && (
+                      <div className="flex flex-col gap-1 shrink-0">
+                        {!notification.isRead && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              markAsRead(notification._id)
+                            }
+                            title="Mark as read"
+                            className="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                          >
+                            <Check size={15} />
+                          </button>
+                        )}
+
                         <button
                           type="button"
-                          onClick={() => markAsRead(notification._id)}
-                          title="Mark as read"
-                          className="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                          onClick={() =>
+                            deleteNotification(
+                              notification._id
+                            )
+                          }
+                          title="Delete notification"
+                          className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition"
                         >
-                          <Check size={15} />
+                          <Trash2 size={15} />
                         </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          deleteNotification(notification._id)
-                        }
-                        title="Delete notification"
-                        className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition"
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  )
+                )
               )}
             </div>
 
@@ -626,7 +771,9 @@ function Header({ setIsOpen }) {
     <>
       <header
         className="relative z-40 bg-white border-b border-gray-100 px-3 sm:px-5 lg:px-8 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3"
-        style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+        style={{
+          fontFamily: "Arial, Helvetica, sans-serif",
+        }}
       >
         {/* LEFT SECTION */}
 
@@ -665,7 +812,10 @@ function Header({ setIsOpen }) {
           {/* DATE */}
 
           <div className="hidden lg:flex items-center gap-2 border border-gray-200 rounded-xl px-3 py-2.5">
-            <CalendarDays size={17} className="text-emerald-600" />
+            <CalendarDays
+              size={17}
+              className="text-emerald-600"
+            />
 
             <span className="text-xs font-medium text-gray-600">
               {currentDate}
@@ -687,21 +837,42 @@ function Header({ setIsOpen }) {
             />
           </div>
 
-          {/* STAFF MODE BUTTON */}
+          {/* STAFF MODE */}
 
-          <button
-            type="button"
-            title="Staff Mode"
-            className="flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition font-semibold text-xs sm:text-sm whitespace-nowrap"
-          >
-            <BriefcaseBusiness size={17} />
-            <span className="hidden sm:inline">Staff Mode</span>
-            <span className="sm:hidden">Staff</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleStaffMode}
+              title="Open Point of Sale"
+              className="
+                flex items-center gap-2
+                px-3 sm:px-4 py-2.5
+                rounded-xl border border-emerald-200
+                bg-emerald-50 text-emerald-700
+                hover:bg-emerald-100
+                hover:border-emerald-300
+                transition font-semibold
+                text-xs sm:text-sm whitespace-nowrap
+              "
+            >
+              <BriefcaseBusiness size={17} />
+
+              <span className="hidden sm:inline">
+                Staff Mode
+              </span>
+
+              <span className="sm:hidden">
+                Staff
+              </span>
+            </button>
+          )}
 
           {/* NOTIFICATIONS */}
 
-          <div className="relative" ref={notificationRef}>
+          <div
+            className="relative"
+            ref={notificationRef}
+          >
             <button
               type="button"
               onClick={() => {
@@ -716,7 +887,9 @@ function Header({ setIsOpen }) {
 
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                  {unreadCount > 99 ? "99+" : unreadCount}
+                  {unreadCount > 99
+                    ? "99+"
+                    : unreadCount}
                 </span>
               )}
             </button>
@@ -724,14 +897,16 @@ function Header({ setIsOpen }) {
 
           {/* PROFILE */}
 
-          <button
-            type="button"
-            className="flex items-center gap-2 p-1.5 pr-2 rounded-xl hover:bg-gray-50 transition"
-          >
+          <div className="flex items-center gap-2 p-1.5 pr-2 rounded-xl">
             <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold overflow-hidden">
-              {currentUser.name?.trim()
-                ? currentUser.name.trim().charAt(0).toUpperCase()
-                : <UserRound size={18} />}
+              {currentUser.name?.trim() ? (
+                currentUser.name
+                  .trim()
+                  .charAt(0)
+                  .toUpperCase()
+              ) : (
+                <UserRound size={18} />
+              )}
             </div>
 
             <div className="hidden sm:block text-left max-w-[120px]">
@@ -739,7 +914,7 @@ function Header({ setIsOpen }) {
                 {currentUser.name}
               </p>
 
-              <p className="text-[11px] text-gray-500">
+              <p className="text-[11px] text-gray-500 capitalize">
                 {currentUser.role}
               </p>
             </div>
@@ -748,7 +923,7 @@ function Header({ setIsOpen }) {
               size={15}
               className="text-gray-400 hidden sm:block"
             />
-          </button>
+          </div>
         </div>
       </header>
 
