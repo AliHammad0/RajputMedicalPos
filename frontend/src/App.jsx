@@ -24,6 +24,7 @@ import Settings from "./pages/Settings";
 import Reports from "./pages/Reports";
 import SupplierLedger from "./pages/SupplierLedger";
 import StaffManagement from "./pages/StaffManagement";
+import BackupRestore from "./pages/BackupRestore";
 
 const App = () => {
   return (
@@ -134,6 +135,12 @@ const App = () => {
             <Route
               path="/staff-management"
               element={<StaffManagement />}
+            />
+
+            {/* Backup & Restore */}
+            <Route
+              path="/backup-restore"
+              element={<BackupRestore />}
             />
 
           </Route>
