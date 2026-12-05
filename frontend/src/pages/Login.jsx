@@ -79,21 +79,6 @@ function Login() {
       setLoading(true);
       setError("");
 
-      // ========================================
-      // DEBUG INFORMATION
-      // ========================================
-
-      console.log("================================");
-      console.log("MEDIPOS LOGIN DEBUG");
-      console.log("LOGIN API:", LOGIN_API);
-      console.log("EMAIL:", email);
-      console.log("Sending login request...");
-      console.log("================================");
-
-      // ========================================
-      // API REQUEST
-      // ========================================
-
       const response = await fetch(LOGIN_API, {
         method: "POST",
         headers: {
@@ -106,21 +91,7 @@ function Login() {
         }),
       });
 
-      console.log("LOGIN STATUS:", response.status);
-      console.log("LOGIN OK:", response.ok);
-
       const result = await response.json().catch(() => null);
-
-      console.log("LOGIN RESPONSE:", {
-        success: result?.success,
-        message: result?.message,
-        hasToken: Boolean(result?.token),
-        hasUser: Boolean(result?.user),
-      });
-
-      // ========================================
-      // HANDLE SERVER ERRORS
-      // ========================================
 
       if (!response.ok) {
         throw new Error(
@@ -129,18 +100,21 @@ function Login() {
         );
       }
 
-      if (!result) {
-        throw new Error("Invalid response received from server.");
+      if (!result?.success || !result?.token || !result?.user) {
+        throw new Error(
+          result?.message || "Invalid login response from server."
+        );
       }
 
       // ========================================
-      // VALIDATE RESPONSE
+      // VALIDATE USER ROLE
       // ========================================
 
-      if (!result.token || !result.user) {
-        throw new Error(
-          result.message || "Login response is missing user or token."
-        );
+      const user = result.user;
+      const role = user.role?.toLowerCase();
+
+      if (!["admin", "staff"].includes(role)) {
+        throw new Error("Your account does not have an authorized role.");
       }
 
       // ========================================
@@ -148,42 +122,29 @@ function Login() {
       // ========================================
 
       localStorage.setItem("token", result.token);
-
-      localStorage.setItem(
-        "user",
-        JSON.stringify(result.user)
-      );
-
-      localStorage.setItem(
-        "name",
-        result.user.name || ""
-      );
-
-      localStorage.setItem(
-        "email",
-        result.user.email || email
-      );
-
-      console.log("LOGIN SUCCESSFUL");
-      console.log("USER ROLE:", result.user.role);
+      localStorage.setItem("user", JSON.stringify(user));
+      localStorage.setItem("name", user.name || "");
+      localStorage.setItem("email", user.email || email);
 
       // ========================================
-      // REDIRECT TO DASHBOARD
+      // ROLE BASED REDIRECT
       // ========================================
 
-      navigate("/", { replace: true });
+      if (role === "admin") {
+        navigate("/", { replace: true });
+      } else {
+        navigate("/sales", { replace: true });
+      }
 
     } catch (err) {
       console.error("LOGIN ERROR:", err);
-      console.error("ERROR NAME:", err.name);
-      console.error("ERROR MESSAGE:", err.message);
 
       if (
         err instanceof TypeError ||
         err.name === "AbortError"
       ) {
         setError(
-          "Unable to connect to the server. Check the API URL, internet connection, and CORS settings."
+          "Unable to connect to the server. Please check your internet connection and API URL."
         );
       } else {
         setError(
@@ -289,14 +250,12 @@ function Login() {
               role="alert"
               className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600"
             >
-
               <AlertCircle
                 size={19}
                 className="mt-0.5 shrink-0"
               />
 
               <p className="break-words">{error}</p>
-
             </div>
           )}
 
@@ -331,7 +290,7 @@ function Login() {
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder="admin@example.com"
+                  placeholder="Enter your email"
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -377,9 +336,7 @@ function Login() {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setShowPassword((prev) => !prev)
-                  }
+                  onClick={() => setShowPassword((prev) => !prev)}
                   disabled={loading}
                   aria-label={
                     showPassword ? "Hide password" : "Show password"
