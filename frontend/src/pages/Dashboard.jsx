@@ -252,7 +252,7 @@ function Dashboard() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowMedicalIntro(false);
-    }, 2000);
+    }, 6000);
 
     return () => clearTimeout(timer);
   }, []);
