@@ -23,6 +23,7 @@ import SalesHistory from "./pages/SalesHistory";
 import Settings from "./pages/Settings";
 import Reports from "./pages/Reports";
 import SupplierLedger from "./pages/SupplierLedger";
+import StaffManagement from "./pages/StaffManagement";
 
 const App = () => {
   return (
@@ -32,21 +33,25 @@ const App = () => {
         {/* Public Login */}
         <Route path="/login" element={<Login />} />
 
-        {/* ================================= */}
         {/* ADMIN + STAFF COMMON ACCESS */}
-        {/* ================================= */}
-
         <Route
           element={
-            <ProtectedRoute
-              allowedRoles={["admin", "staff"]}
-            />
+            <ProtectedRoute allowedRoles={["admin", "staff"]} />
           }
         >
           <Route element={<Layout />}>
 
-            <Route path="/" element={<Dashboard />} />
+            {/* Dashboard - Admin Only */}
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute adminOnly={true}>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
 
+            {/* Staff + Admin */}
             <Route path="/sales" element={<Sales />} />
 
             <Route path="/customers" element={<Customers />} />
@@ -59,55 +64,38 @@ const App = () => {
           </Route>
         </Route>
 
-        {/* ================================= */}
         {/* ADMIN ONLY ACCESS */}
-        {/* ================================= */}
-
         <Route
-          element={
-            <ProtectedRoute adminOnly={true} />
-          }
+          element={<ProtectedRoute adminOnly={true} />}
         >
           <Route element={<Layout />}>
 
-            <Route
-              path="/medicines"
-              element={<Medicines />}
-            />
+            <Route path="/medicines" element={<Medicines />} />
 
             <Route
               path="/customer-ledger/:id"
               element={<CustomerLedger />}
             />
 
-            <Route
-              path="/suppliers"
-              element={<Suppliers />}
-            />
+            <Route path="/suppliers" element={<Suppliers />} />
 
-            <Route
-              path="/purchases"
-              element={<Purchases />}
-            />
+            <Route path="/purchases" element={<Purchases />} />
 
-            <Route
-              path="/categories"
-              element={<Categories />}
-            />
+            <Route path="/categories" element={<Categories />} />
 
-            <Route
-              path="/settings"
-              element={<Settings />}
-            />
+            <Route path="/settings" element={<Settings />} />
 
-            <Route
-              path="/reports"
-              element={<Reports />}
-            />
+            <Route path="/reports" element={<Reports />} />
 
             <Route
               path="/supplier-ledger"
               element={<SupplierLedger />}
+            />
+
+            {/* Staff Management */}
+            <Route
+              path="/staff-management"
+              element={<StaffManagement />}
             />
 
           </Route>
