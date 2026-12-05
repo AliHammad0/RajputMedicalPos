@@ -1,14 +1,33 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Search, Plus, Minus, Trash2, ShoppingCart, Pill,
-  CreditCard, Banknote, X, CheckCircle, LoaderCircle,
-  RefreshCw, Package, User, Tag, Users,
-  Wallet, Phone, AlertCircle, Pencil, UserRound
+  Search,
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingCart,
+  Pill,
+  CreditCard,
+  Banknote,
+  X,
+  CheckCircle,
+  LoaderCircle,
+  RefreshCw,
+  Package,
+  User,
+  Tag,
+  Users,
+  Wallet,
+  Phone,
+  AlertCircle,
+  Pencil,
 } from "lucide-react";
 
-const MEDICINES_API = "https://rajputmedicalpos-backend.vercel.app/api/medicines";
-const SALES_API = "https://rajputmedicalpos-backend.vercel.app/api/sales";
-const CUSTOMERS_API = "https://rajputmedicalpos-backend.vercel.app/api/customers";
+const MEDICINES_API =
+  "https://rajputmedicalpos-backend.vercel.app/api/medicines";
+const SALES_API =
+  "https://rajputmedicalpos-backend.vercel.app/api/sales";
+const CUSTOMERS_API =
+  "https://rajputmedicalpos-backend.vercel.app/api/customers";
 
 const formatPrice = (amount) =>
   `Rs. ${Number(amount || 0).toLocaleString("en-PK", {
@@ -69,9 +88,16 @@ export default function Sales() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [customerSearch, setCustomerSearch] = useState("");
-  const [showCustomerResults, setShowCustomerResults] = useState(false);
+  const [showCustomerResults, setShowCustomerResults] =
+    useState(false);
 
   const [discount, setDiscount] = useState(0);
+
+  // Doctor fee and charity
+  const [doctorPracticeFee, setDoctorPracticeFee] =
+    useState(0);
+  const [charityDonation, setCharityDonation] =
+    useState(0);
 
   const [customerId, setCustomerId] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -83,16 +109,15 @@ export default function Sales() {
   const [showReceipt, setShowReceipt] = useState(false);
   const [completedSale, setCompletedSale] = useState(null);
 
-  const [loadingMedicines, setLoadingMedicines] = useState(true);
-  const [loadingCustomers, setLoadingCustomers] = useState(true);
+  const [loadingMedicines, setLoadingMedicines] =
+    useState(true);
+  const [loadingCustomers, setLoadingCustomers] =
+    useState(true);
   const [loading, setLoading] = useState(false);
 
   const [error, setError] = useState("");
 
-  // ==========================================
   // FETCH MEDICINES
-  // ==========================================
-
   const fetchMedicines = async () => {
     try {
       setLoadingMedicines(true);
@@ -120,10 +145,7 @@ export default function Sales() {
     }
   };
 
-  // ==========================================
   // FETCH CUSTOMERS
-  // ==========================================
-
   const fetchCustomers = async () => {
     try {
       setLoadingCustomers(true);
@@ -149,21 +171,16 @@ export default function Sales() {
     }
   };
 
-  // ==========================================
-  // INITIAL LOAD + STOCK AUTO REFRESH
-  // ==========================================
-
+  // INITIAL LOAD + AUTO REFRESH
   useEffect(() => {
     fetchMedicines();
     fetchCustomers();
 
-    // Browser window dobara active hone par stock refresh
     const handleWindowFocus = () => {
       fetchMedicines();
       fetchCustomers();
     };
 
-    // Browser tab visible hone par stock refresh
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         fetchMedicines();
@@ -191,10 +208,7 @@ export default function Sales() {
     };
   }, []);
 
-  // ==========================================
   // CATEGORIES
-  // ==========================================
-
   const categories = useMemo(() => {
     const unique = [
       ...new Set(
@@ -207,10 +221,7 @@ export default function Sales() {
     return ["All", ...unique];
   }, [medicines]);
 
-  // ==========================================
   // MEDICINE SEARCH
-  // ==========================================
-
   const filteredMedicines = useMemo(() => {
     return medicines.filter((medicine) => {
       const text = search.toLowerCase();
@@ -230,31 +241,18 @@ export default function Sales() {
     });
   }, [medicines, search, category]);
 
-  // ==========================================
   // CUSTOMER SEARCH
-  // ==========================================
-
   const filteredCustomers = useMemo(() => {
     const text = customerSearch.trim().toLowerCase();
 
-    if (!text) {
-      return customers.slice(0, 8);
-    }
+    if (!text) return customers.slice(0, 8);
 
     return customers
       .filter((customer) => {
-        const name = String(
-          customer.name || ""
-        ).toLowerCase();
+        const name = String(customer.name || "").toLowerCase();
+        const phone = String(customer.phone || "").toLowerCase();
 
-        const phone = String(
-          customer.phone || ""
-        ).toLowerCase();
-
-        return (
-          name.includes(text) ||
-          phone.includes(text)
-        );
+        return name.includes(text) || phone.includes(text);
       })
       .slice(0, 10);
   }, [customers, customerSearch]);
@@ -286,15 +284,11 @@ export default function Sales() {
     setShowCustomerResults(true);
   };
 
-  // ==========================================
   // BILL CALCULATIONS
-  // ==========================================
-
   const subtotal = useMemo(
     () =>
       cart.reduce(
-        (sum, item) =>
-          sum + item.price * item.quantity,
+        (sum, item) => sum + item.price * item.quantity,
         0
       ),
     [cart]
@@ -305,9 +299,22 @@ export default function Sales() {
     Math.max(0, Number(discount) || 0)
   );
 
+  const doctorFeeAmount = Math.max(
+    0,
+    Number(doctorPracticeFee) || 0
+  );
+
+  const charityAmount = Math.max(
+    0,
+    Number(charityDonation) || 0
+  );
+
   const total = Math.max(
     0,
-    subtotal - discountAmount
+    subtotal -
+      discountAmount +
+      doctorFeeAmount +
+      charityAmount
   );
 
   const totalItems = cart.reduce(
@@ -331,8 +338,9 @@ export default function Sales() {
     [cart]
   );
 
+  // Doctor fee aur charity medicine profit nahi hain.
   const estimatedProfitLoss =
-    total - totalPurchaseCost;
+    subtotal - discountAmount - totalPurchaseCost;
 
   const hasMissingPurchasePrice = cart.some(
     (item) => item.purchaseTabletPrice <= 0
@@ -358,43 +366,20 @@ export default function Sales() {
 
   const remainingBalance = Math.max(
     0,
-    Number(
-      (total - actualPaidAmount).toFixed(2)
-    )
+    Number((total - actualPaidAmount).toFixed(2))
   );
 
   const paymentOptions = [
-    {
-      value: "Cash",
-      label: "Cash",
-      icon: Banknote,
-    },
-    {
-      value: "Card",
-      label: "Card",
-      icon: CreditCard,
-    },
-    {
-      value: "Udhar",
-      label: "Udhar",
-      icon: Wallet,
-    },
-    {
-      value: "Partial",
-      label: "Partial",
-      icon: Wallet,
-    },
+    { value: "Cash", label: "Cash", icon: Banknote },
+    { value: "Card", label: "Card", icon: CreditCard },
+    { value: "Udhar", label: "Udhar", icon: Wallet },
+    { value: "Partial", label: "Partial", icon: Wallet },
   ];
 
-  // ==========================================
   // ADD MEDICINE TO CART
-  // ==========================================
-
   const addToCart = (medicine, unit = "tablet") => {
     const stock = Number(medicine.stock || 0);
-
-    const tabletsPerStrip =
-      getTabletsPerStrip(medicine);
+    const tabletsPerStrip = getTabletsPerStrip(medicine);
 
     const tabletsPerUnit =
       unit === "strip" ? tabletsPerStrip : 1;
@@ -420,7 +405,6 @@ export default function Sales() {
           ? `Full strip available nahi. Stock ${stock} tablets hai.`
           : "Medicine stock mein available nahi."
       );
-
       return;
     }
 
@@ -435,7 +419,6 @@ export default function Sales() {
       setError(
         `${medicine.name} pehle ${existingMedicineLine.unitLabel} mein add hai.`
       );
-
       return;
     }
 
@@ -449,14 +432,10 @@ export default function Sales() {
       );
 
       const alreadyReservedTablets = previous
-        .filter(
-          (item) =>
-            item.medicineId === medicine._id
-        )
+        .filter((item) => item.medicineId === medicine._id)
         .reduce(
           (sum, item) =>
-            sum +
-            item.quantity * item.tabletsPerUnit,
+            sum + item.quantity * item.tabletsPerUnit,
           0
         );
 
@@ -467,17 +446,13 @@ export default function Sales() {
         setError(
           "Available stock se zyada quantity add nahi kar sakte."
         );
-
         return previous;
       }
 
       if (existing) {
         return previous.map((item) =>
           item.id === cartId
-            ? {
-                ...item,
-                quantity: item.quantity + 1,
-              }
+            ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
@@ -491,8 +466,7 @@ export default function Sales() {
           category: medicine.category,
           image: medicine.image || "",
           unit,
-          unitLabel:
-            unit === "strip" ? "Strip" : "Tablet",
+          unitLabel: unit === "strip" ? "Strip" : "Tablet",
           price: unitPrice,
           originalPrice: unitPrice,
           tabletPrice,
@@ -506,10 +480,7 @@ export default function Sales() {
     });
   };
 
-  // ==========================================
   // UPDATE QUANTITY
-  // ==========================================
-
   const updateQuantity = (id, amount) => {
     setCart((previous) =>
       previous.map((item) => {
@@ -520,15 +491,13 @@ export default function Sales() {
         const reservedByOtherLines = previous
           .filter(
             (cartItem) =>
-              cartItem.medicineId ===
-                item.medicineId &&
+              cartItem.medicineId === item.medicineId &&
               cartItem.id !== item.id
           )
           .reduce(
             (sum, cartItem) =>
               sum +
-              cartItem.quantity *
-                cartItem.tabletsPerUnit,
+              cartItem.quantity * cartItem.tabletsPerUnit,
             0
           );
 
@@ -541,18 +510,12 @@ export default function Sales() {
           return item;
         }
 
-        return {
-          ...item,
-          quantity,
-        };
+        return { ...item, quantity };
       })
     );
   };
 
-  // ==========================================
   // CUSTOM SELLING PRICE
-  // ==========================================
-
   const updateItemPrice = (id, value) => {
     const newPrice = Number(value);
 
@@ -567,9 +530,7 @@ export default function Sales() {
               ? 0
               : Math.max(
                   0,
-                  Number.isFinite(newPrice)
-                    ? newPrice
-                    : 0
+                  Number.isFinite(newPrice) ? newPrice : 0
                 ),
         };
       })
@@ -580,10 +541,7 @@ export default function Sales() {
     setCart((previous) =>
       previous.map((item) =>
         item.id === id
-          ? {
-              ...item,
-              price: item.originalPrice,
-            }
+          ? { ...item, price: item.originalPrice }
           : item
       )
     );
@@ -595,15 +553,10 @@ export default function Sales() {
     );
   };
 
-  // ==========================================
   // CHECKOUT
-  // ==========================================
-
   const handleCheckout = async () => {
     if (!cart.length) {
-      setError(
-        "Please add medicines to cart first."
-      );
+      setError("Please add medicines to cart first.");
       return;
     }
 
@@ -629,25 +582,18 @@ export default function Sales() {
       return;
     }
 
-    // Udhar aur Partial ke liye customer details required hain
     const requiresCustomer =
       paymentMethod === "Udhar" ||
       paymentMethod === "Partial";
 
-    if (
-      requiresCustomer &&
-      !customerName.trim()
-    ) {
+    if (requiresCustomer && !customerName.trim()) {
       setError(
         "Udhar ya Partial sale ke liye customer ka naam zaroori hai."
       );
       return;
     }
 
-    if (
-      requiresCustomer &&
-      !customerPhone.trim()
-    ) {
+    if (requiresCustomer && !customerPhone.trim()) {
       setError(
         "Udhar ya Partial sale ke liye customer ka mobile number zaroori hai."
       );
@@ -656,10 +602,8 @@ export default function Sales() {
 
     if (
       paymentMethod === "Partial" &&
-      (
-        Number(paidAmount) <= 0 ||
-        Number(paidAmount) >= total
-      )
+      (Number(paidAmount) <= 0 ||
+        Number(paidAmount) >= total)
     ) {
       setError(
         "Partial payment total se kam aur zero se zyada honi chahiye."
@@ -672,19 +616,12 @@ export default function Sales() {
 
     try {
       const saleData = {
-        customer:
-          customerName.trim() ||
-          "Walk-in Customer",
+        customer: customerName.trim() || "Walk-in Customer",
 
-        // Mobile number sirf available hone par send hoga
         ...(customerPhone.trim()
-          ? {
-              customerPhone:
-                customerPhone.trim(),
-            }
+          ? { customerPhone: customerPhone.trim() }
           : {}),
 
-        // Stock quantity hamesha individual tablets mein send hogi
         items: cart.map((item) => ({
           medicine: item.medicineId,
           name: item.name,
@@ -697,6 +634,11 @@ export default function Sales() {
         })),
 
         discount: Number(discountAmount),
+
+        // New fields
+        doctorPracticeFee: Number(doctorFeeAmount),
+        charityDonation: Number(charityAmount),
+
         payment: paymentMethod,
         paidAmount: Number(actualPaidAmount),
       };
@@ -714,69 +656,55 @@ export default function Sales() {
       if (!response.ok) {
         throw new Error(
           result.message ||
-          result.error ||
-          "Sale could not be completed."
+            result.error ||
+            "Sale could not be completed."
         );
       }
 
       const savedSale =
-        result.data ||
-        result.sale ||
-        result;
+        result.data || result.sale || result;
 
       setCompletedSale(savedSale);
       setShowReceipt(true);
 
-      // Sale ke baad latest stock aur customers load
       await Promise.all([
         fetchMedicines(),
         fetchCustomers(),
       ]);
     } catch (err) {
-      setError(
-        err.message ||
-        "Sale save nahi ho saki."
-      );
+      setError(err.message || "Sale save nahi ho saki.");
     } finally {
       setLoading(false);
     }
   };
 
-  // ==========================================
   // RESET AFTER SALE
-  // ==========================================
-
   const finishSale = () => {
     setCart([]);
     clearCustomer();
     setDiscount(0);
+    setDoctorPracticeFee(0);
+    setCharityDonation(0);
     setPaymentMethod("Cash");
     setPaidAmount("");
     setCompletedSale(null);
     setShowReceipt(false);
     setError("");
 
-    // New sale shuru karne se pehle stock refresh
     fetchMedicines();
     fetchCustomers();
   };
 
-  // ==========================================
   // RECEIPT DATA
-  // ==========================================
-
   const receiptInvoice =
     completedSale?.invoice ||
     completedSale?._id ||
     "Sale";
 
-  const receiptItems =
-    completedSale?.items || [];
+  const receiptItems = completedSale?.items || [];
 
   const receiptDate = completedSale?.createdAt
-    ? new Date(
-        completedSale.createdAt
-      ).toLocaleString()
+    ? new Date(completedSale.createdAt).toLocaleString()
     : new Date().toLocaleString();
 
   const receiptSubtotal =
@@ -784,6 +712,12 @@ export default function Sales() {
 
   const receiptDiscount =
     completedSale?.discount ?? discountAmount;
+
+  const receiptDoctorFee =
+    completedSale?.doctorPracticeFee ?? doctorFeeAmount;
+
+  const receiptCharity =
+    completedSale?.charityDonation ?? charityAmount;
 
   const receiptTotal =
     completedSale?.total ?? total;
@@ -797,28 +731,24 @@ export default function Sales() {
     "Walk-in Customer";
 
   const receiptPhone =
-    completedSale?.customerPhone ||
-    customerPhone;
+    completedSale?.customerPhone || customerPhone;
 
   const receiptPaid =
-    completedSale?.paidAmount ??
-    actualPaidAmount;
+    completedSale?.paidAmount ?? actualPaidAmount;
 
   const receiptRemaining =
     completedSale?.remainingBalance ??
     Math.max(0, receiptTotal - receiptPaid);
 
   const receiptCost =
-    completedSale?.totalCost ??
-    totalPurchaseCost;
+    completedSale?.totalCost ?? totalPurchaseCost;
 
   const receiptProfit =
     completedSale?.profit ??
-    receiptTotal - receiptCost;
-
-  return (
+    receiptSubtotal -
+      receiptDiscount -
+      receiptCost;  return (
     <div className="w-full bg-[#f4f7f6] font-[Arial]">
-
       {/* HEADER */}
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -837,17 +767,10 @@ export default function Sales() {
         </div>
 
         <button
-          onClick={async () => {
-            await Promise.all([
-              fetchMedicines(),
-              fetchCustomers(),
-            ]);
-          }}
-          disabled={
-            loadingMedicines ||
-            loadingCustomers ||
-            loading
+          onClick={() =>
+            Promise.all([fetchMedicines(), fetchCustomers()])
           }
+          disabled={loadingMedicines || loadingCustomers || loading}
           className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 shadow-sm transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50"
         >
           <RefreshCw size={17} />
@@ -870,12 +793,10 @@ export default function Sales() {
 
       {/* STATS */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-
         <div className="flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
             <Package size={23} />
           </div>
-
           <div>
             <p className="text-xs font-medium text-gray-500">
               Available Medicines
@@ -890,7 +811,6 @@ export default function Sales() {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
             <ShoppingCart size={23} />
           </div>
-
           <div>
             <p className="text-xs font-medium text-gray-500">
               Cart Items
@@ -905,7 +825,6 @@ export default function Sales() {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
             <Banknote size={23} />
           </div>
-
           <div>
             <p className="text-xs font-medium text-gray-500">
               Current Bill
@@ -918,18 +837,14 @@ export default function Sales() {
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
-
         {/* MEDICINE INVENTORY */}
         <section className="min-w-0 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-
           <div className="border-b border-gray-100 p-5 sm:p-6">
-
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-bold text-gray-900">
                   Medicine Inventory
                 </h2>
-
                 <p className="mt-1 text-sm text-gray-500">
                   Search and add products to your bill
                 </p>
@@ -945,14 +860,11 @@ export default function Sales() {
                 className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
                 size={19}
               />
-
               <input
                 type="text"
                 placeholder="Search medicine, generic name, barcode..."
                 value={search}
-                onChange={(e) =>
-                  setSearch(e.target.value)
-                }
+                onChange={(e) => setSearch(e.target.value)}
                 className="w-full rounded-xl border border-gray-200 bg-gray-50 py-3.5 pl-12 pr-4 text-sm outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-50"
               />
             </div>
@@ -975,60 +887,44 @@ export default function Sales() {
           </div>
 
           <div className="p-5 sm:p-6">
-
             {loadingMedicines ? (
               <div className="flex flex-col items-center py-16 text-gray-400">
                 <LoaderCircle
                   size={32}
                   className="mb-3 animate-spin text-emerald-600"
                 />
-
-                <p className="text-sm">
-                  Loading inventory...
-                </p>
+                <p className="text-sm">Loading inventory...</p>
               </div>
             ) : filteredMedicines.length ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-
                 {filteredMedicines.map((medicine) => {
-                  const stock = Number(
-                    medicine.stock || 0
-                  );
-
-                  const tabletPrice =
-                    getTabletPrice(medicine);
-
+                  const stock = Number(medicine.stock || 0);
                   const tabletsPerStrip =
                     getTabletsPerStrip(medicine);
-
-                  const stripPrice =
-                    getStripPrice(medicine);
+                  const tabletPrice = getTabletPrice(medicine);
+                  const stripPrice = getStripPrice(medicine);
 
                   const tabletInCart = cart.find(
                     (item) =>
-                      item.medicineId ===
-                        medicine._id &&
+                      item.medicineId === medicine._id &&
                       item.unit === "tablet"
                   );
 
                   const stripInCart = cart.find(
                     (item) =>
-                      item.medicineId ===
-                        medicine._id &&
+                      item.medicineId === medicine._id &&
                       item.unit === "strip"
                   );
 
                   const reservedStock = cart
                     .filter(
                       (item) =>
-                        item.medicineId ===
-                        medicine._id
+                        item.medicineId === medicine._id
                     )
                     .reduce(
                       (sum, item) =>
                         sum +
-                        item.quantity *
-                          item.tabletsPerUnit,
+                        item.quantity * item.tabletsPerUnit,
                       0
                     );
 
@@ -1038,8 +934,7 @@ export default function Sales() {
                   );
 
                   const lowStock =
-                    stock <=
-                    Number(medicine.minStock ?? 10);
+                    stock <= Number(medicine.minStock ?? 10);
 
                   const purchasePrice =
                     getPurchaseTabletPrice(medicine);
@@ -1049,23 +944,18 @@ export default function Sales() {
                       key={medicine._id}
                       className="group rounded-xl border border-gray-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg"
                     >
-
                       <div className="flex items-center gap-3">
-                        <MedicineImage
-                          src={medicine.image}
-                        />
+                        <MedicineImage src={medicine.image} />
 
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate text-sm font-bold text-gray-900">
                             {medicine.name}
                           </h3>
-
                           <p className="mt-1 truncate text-xs text-gray-500">
                             {medicine.genericName ||
                               medicine.category ||
                               "Medicine"}
                           </p>
-
                           <p className="mt-1 truncate text-[11px] text-gray-400">
                             {medicine.manufacturer ||
                               "No manufacturer"}
@@ -1074,12 +964,10 @@ export default function Sales() {
                       </div>
 
                       <div className="mt-4 space-y-2 border-t border-gray-100 pt-3">
-
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-gray-500">
                             Tablet selling price
                           </span>
-
                           <span className="text-sm font-bold text-[#153b35]">
                             {formatPrice(tabletPrice)}
                           </span>
@@ -1089,7 +977,6 @@ export default function Sales() {
                           <span className="text-xs text-gray-500">
                             Strip ({tabletsPerStrip} tablets)
                           </span>
-
                           <span className="text-sm font-bold text-[#153b35]">
                             {formatPrice(stripPrice)}
                           </span>
@@ -1099,7 +986,6 @@ export default function Sales() {
                           <span className="text-xs text-gray-500">
                             Purchase / tablet
                           </span>
-
                           <span className="text-xs font-semibold text-gray-600">
                             {formatPrice(purchasePrice)}
                           </span>
@@ -1109,7 +995,6 @@ export default function Sales() {
                           <span className="text-xs text-gray-500">
                             Available stock
                           </span>
-
                           <span
                             className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
                               stock <= 0
@@ -1137,23 +1022,17 @@ export default function Sales() {
                       </div>
 
                       <div className="mt-4 grid grid-cols-2 gap-2">
-
                         <button
                           onClick={() =>
                             addToCart(medicine, "tablet")
                           }
-                          disabled={
-                            loading ||
-                            remainingStock < 1
-                          }
+                          disabled={loading || remainingStock < 1}
                           className="flex flex-col items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <span>+ Tablet</span>
-
                           <span className="mt-1 text-[10px] font-medium">
                             {formatPrice(tabletPrice)}
                           </span>
-
                           {tabletInCart && (
                             <span className="mt-1 text-[10px]">
                               Added: {tabletInCart.quantity}
@@ -1167,21 +1046,17 @@ export default function Sales() {
                           }
                           disabled={
                             loading ||
-                            remainingStock <
-                              tabletsPerStrip
+                            remainingStock < tabletsPerStrip
                           }
                           className="flex flex-col items-center justify-center rounded-lg bg-[#153b35] px-2 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <span>+ Full Strip</span>
-
                           <span className="mt-1 text-[10px] font-medium text-emerald-100">
                             {formatPrice(stripPrice)}
                           </span>
-
                           <span className="mt-1 text-[10px] font-medium text-emerald-100">
                             {tabletsPerStrip} tablets
                           </span>
-
                           {stripInCart && (
                             <span className="mt-1 text-[10px]">
                               Added: {stripInCart.quantity}
@@ -1199,11 +1074,9 @@ export default function Sales() {
                   size={25}
                   className="mb-3 text-gray-400"
                 />
-
                 <p className="font-semibold text-gray-700">
                   No medicines found
                 </p>
-
                 <p className="mt-1 text-sm text-gray-400">
                   Try another search or category.
                 </p>
@@ -1214,19 +1087,16 @@ export default function Sales() {
 
         {/* CHECKOUT */}
         <aside className="overflow-visible rounded-2xl border border-gray-100 bg-white shadow-sm xl:sticky xl:top-5">
-
           <div className="rounded-t-2xl bg-[#153b35] p-5 text-white">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">
                   Checkout
                 </p>
-
                 <h2 className="mt-1 text-xl font-bold">
                   Current Bill
                 </h2>
               </div>
-
               <ShoppingCart size={25} />
             </div>
 
@@ -1234,7 +1104,6 @@ export default function Sales() {
               <span className="text-emerald-100">
                 Cart units / tablets
               </span>
-
               <span className="rounded-lg bg-white/10 px-3 py-1 font-bold">
                 {totalItems} / {totalTablets}
               </span>
@@ -1242,10 +1111,8 @@ export default function Sales() {
           </div>
 
           <div className="p-5">
-
-            {/* CUSTOMER SEARCH */}
+            {/* CUSTOMER */}
             <div className="mb-5">
-
               <div className="mb-3 flex items-center justify-between">
                 <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-500">
                   <Users size={15} />
@@ -1254,17 +1121,13 @@ export default function Sales() {
 
                 <button
                   onClick={fetchCustomers}
-                  disabled={
-                    loadingCustomers || loading
-                  }
+                  disabled={loadingCustomers || loading}
                   className="flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 disabled:opacity-50"
                 >
                   <RefreshCw
                     size={13}
                     className={
-                      loadingCustomers
-                        ? "animate-spin"
-                        : ""
+                      loadingCustomers ? "animate-spin" : ""
                     }
                   />
                   Refresh
@@ -1281,17 +1144,12 @@ export default function Sales() {
                   type="text"
                   value={customerSearch}
                   onChange={(e) =>
-                    handleCustomerSearchChange(
-                      e.target.value
-                    )
+                    handleCustomerSearchChange(e.target.value)
                   }
-                  onFocus={() =>
-                    setShowCustomerResults(true)
-                  }
+                  onFocus={() => setShowCustomerResults(true)}
                   onBlur={() =>
                     setTimeout(
-                      () =>
-                        setShowCustomerResults(false),
+                      () => setShowCustomerResults(false),
                       150
                     )
                   }
@@ -1303,9 +1161,7 @@ export default function Sales() {
                 {customerSearch && (
                   <button
                     type="button"
-                    onMouseDown={(e) =>
-                      e.preventDefault()
-                    }
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={clearCustomer}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500"
                   >
@@ -1315,45 +1171,37 @@ export default function Sales() {
 
                 {showCustomerResults && (
                   <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
-
                     {loadingCustomers ? (
                       <p className="p-4 text-center text-xs text-gray-500">
                         Loading customers...
                       </p>
                     ) : filteredCustomers.length ? (
-                      filteredCustomers.map(
-                        (customer) => (
-                          <button
-                            key={customer._id}
-                            type="button"
-                            onMouseDown={(e) =>
-                              e.preventDefault()
-                            }
-                            onClick={() =>
-                              selectCustomer(customer)
-                            }
-                            className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left transition last:border-0 hover:bg-emerald-50"
-                          >
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                              <User size={17} />
-                            </span>
+                      filteredCustomers.map((customer) => (
+                        <button
+                          key={customer._id}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => selectCustomer(customer)}
+                          className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left transition last:border-0 hover:bg-emerald-50"
+                        >
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                            <User size={17} />
+                          </span>
 
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-bold text-gray-800">
-                                {customer.name}
-                              </span>
-
-                              <span className="mt-1 block text-xs text-gray-500">
-                                {customer.phone}
-                              </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-gray-800">
+                              {customer.name}
                             </span>
-
-                            <span className="text-[10px] font-semibold text-emerald-700">
-                              Select
+                            <span className="mt-1 block text-xs text-gray-500">
+                              {customer.phone}
                             </span>
-                          </button>
-                        )
-                      )
+                          </span>
+
+                          <span className="text-[10px] font-semibold text-emerald-700">
+                            Select
+                          </span>
+                        </button>
+                      ))
                     ) : (
                       <p className="p-4 text-center text-xs text-gray-500">
                         No matching customer.
@@ -1368,7 +1216,6 @@ export default function Sales() {
                   <span className="font-semibold text-emerald-800">
                     Existing customer selected
                   </span>
-
                   <button
                     onClick={clearCustomer}
                     className="font-bold text-red-500 hover:text-red-700"
@@ -1382,13 +1229,11 @@ export default function Sales() {
                 <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                   Customer Name (Optional for Cash/Card)
                 </label>
-
                 <div className="relative">
                   <User
                     size={16}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                   />
-
                   <input
                     type="text"
                     value={customerName}
@@ -1408,13 +1253,11 @@ export default function Sales() {
                 <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                   Phone Number (Optional for Cash/Card)
                 </label>
-
                 <div className="relative">
                   <Phone
                     size={16}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                   />
-
                   <input
                     type="tel"
                     value={customerPhone}
@@ -1453,18 +1296,15 @@ export default function Sales() {
             </div>
 
             <div className="max-h-[420px] min-h-[130px] space-y-3 overflow-y-auto pr-1">
-
               {cart.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 py-9 text-center">
                   <ShoppingCart
                     size={30}
                     className="mb-2 text-gray-300"
                   />
-
                   <p className="text-sm font-semibold text-gray-500">
                     Your bill is empty
                   </p>
-
                   <p className="mt-1 text-xs text-gray-400">
                     Add medicines from inventory
                   </p>
@@ -1493,20 +1333,16 @@ export default function Sales() {
                           <p className="truncate text-xs font-bold text-gray-800">
                             {item.name}
                           </p>
-
                           <p className="mt-1 text-[11px] text-gray-500">
                             {item.unitLabel} · {item.tabletsPerUnit} tablet(s) per unit
                           </p>
-
                           <p className="mt-1 text-[10px] text-gray-500">
                             Purchase Cost: {formatPrice(item.purchasePrice)} / {item.unitLabel}
                           </p>
                         </div>
 
                         <button
-                          onClick={() =>
-                            removeFromCart(item.id)
-                          }
+                          onClick={() => removeFromCart(item.id)}
                           disabled={loading}
                           className="text-gray-400 hover:text-red-500"
                         >
@@ -1516,7 +1352,6 @@ export default function Sales() {
 
                       {/* CUSTOM PRICE */}
                       <div className="mt-3 rounded-lg bg-amber-50 p-3">
-
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <label className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                             <Pencil size={13} />
@@ -1526,9 +1361,7 @@ export default function Sales() {
                           {priceChanged && (
                             <button
                               type="button"
-                              onClick={() =>
-                                resetItemPrice(item.id)
-                              }
+                              onClick={() => resetItemPrice(item.id)}
                               disabled={loading}
                               className="text-[10px] font-bold text-blue-700 hover:underline"
                             >
@@ -1541,7 +1374,6 @@ export default function Sales() {
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">
                             Rs.
                           </span>
-
                           <input
                             type="number"
                             min="0.01"
@@ -1571,9 +1403,7 @@ export default function Sales() {
                             onClick={() =>
                               updateQuantity(item.id, -1)
                             }
-                            disabled={
-                              loading || item.quantity <= 1
-                            }
+                            disabled={loading || item.quantity <= 1}
                             className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-gray-700 disabled:opacity-40"
                           >
                             <Minus size={13} />
@@ -1592,8 +1422,7 @@ export default function Sales() {
                             }
                             disabled={
                               loading ||
-                              item.quantity *
-                                item.tabletsPerUnit >=
+                              item.quantity * item.tabletsPerUnit >=
                                 item.stock
                             }
                             className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 disabled:opacity-40"
@@ -1613,7 +1442,6 @@ export default function Sales() {
                         <span className="text-gray-500">
                           Estimated profit / loss
                         </span>
-
                         <span
                           className={`font-bold ${
                             itemProfitLoss > 0
@@ -1623,12 +1451,8 @@ export default function Sales() {
                               : "text-gray-500"
                           }`}
                         >
-                          {itemProfitLoss < 0
-                            ? "Loss: "
-                            : "Profit: "}
-                          {formatPrice(
-                            Math.abs(itemProfitLoss)
-                          )}
+                          {itemProfitLoss < 0 ? "Loss: " : "Profit: "}
+                          {formatPrice(Math.abs(itemProfitLoss))}
                         </span>
                       </div>
                     </div>
@@ -1641,7 +1465,6 @@ export default function Sales() {
 
             <div className="mb-3 flex justify-between text-sm text-gray-500">
               <span>Subtotal</span>
-
               <span className="font-semibold text-gray-800">
                 {formatPrice(subtotal)}
               </span>
@@ -1649,7 +1472,6 @@ export default function Sales() {
 
             {/* DISCOUNT */}
             <div className="mt-5">
-
               <div className="mb-2 flex items-center justify-between">
                 <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-500">
                   <Tag size={14} />
@@ -1659,9 +1481,7 @@ export default function Sales() {
                 <button
                   type="button"
                   onClick={() => setDiscount(0)}
-                  disabled={
-                    loading || discountAmount === 0
-                  }
+                  disabled={loading || discountAmount === 0}
                   className="text-xs font-semibold text-red-500 hover:text-red-700 disabled:opacity-40"
                 >
                   Clear
@@ -1672,24 +1492,18 @@ export default function Sales() {
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-500">
                   Rs.
                 </span>
-
                 <input
                   type="number"
                   min="0"
                   max={subtotal}
                   step="0.01"
                   value={discount}
-                  disabled={
-                    loading || subtotal <= 0
-                  }
+                  disabled={loading || subtotal <= 0}
                   onChange={(e) =>
                     setDiscount(
                       Math.min(
                         subtotal,
-                        Math.max(
-                          0,
-                          Number(e.target.value) || 0
-                        )
+                        Math.max(0, Number(e.target.value) || 0)
                       )
                     )
                   }
@@ -1707,13 +1521,9 @@ export default function Sales() {
                   <button
                     key={amount}
                     type="button"
-                    disabled={
-                      loading || subtotal <= 0
-                    }
+                    disabled={loading || subtotal <= 0}
                     onClick={() =>
-                      setDiscount(
-                        Math.min(amount, subtotal)
-                      )
+                      setDiscount(Math.min(amount, subtotal))
                     }
                     className="rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs font-bold text-gray-600 transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-40"
                   >
@@ -1723,9 +1533,92 @@ export default function Sales() {
               </div>
             </div>
 
+            {/* DOCTOR PRACTICE FEE */}
+            <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wide text-blue-800">
+                  Doctor Practice Fee
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setDoctorPracticeFee(0)}
+                  disabled={loading || doctorFeeAmount === 0}
+                  className="text-xs font-semibold text-red-500 disabled:opacity-40"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-500">
+                  Rs.
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={doctorPracticeFee}
+                  disabled={loading}
+                  onChange={(e) =>
+                    setDoctorPracticeFee(
+                      Math.max(0, Number(e.target.value) || 0)
+                    )
+                  }
+                  placeholder="Enter doctor fee"
+                  className="w-full rounded-xl border border-blue-200 bg-white py-3 pl-12 pr-4 text-sm font-semibold outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <p className="mt-2 text-[11px] text-blue-700">
+                Doctor ki practice fee bill mein add hogi.
+              </p>
+            </div>
+
+            {/* CHARITY DONATION */}
+            <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50/70 p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wide text-amber-800">
+                  Charity Donation
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setCharityDonation(0)}
+                  disabled={loading || charityAmount === 0}
+                  className="text-xs font-semibold text-red-500 disabled:opacity-40"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-500">
+                  Rs.
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={charityDonation}
+                  disabled={loading}
+                  onChange={(e) =>
+                    setCharityDonation(
+                      Math.max(0, Number(e.target.value) || 0)
+                    )
+                  }
+                  placeholder="Enter charity donation"
+                  className="w-full rounded-xl border border-amber-200 bg-white py-3 pl-12 pr-4 text-sm font-semibold outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <p className="mt-2 text-[11px] text-amber-700">
+                Customer ki taraf se optional charity donation.
+              </p>
+            </div>
+
             {/* TOTAL */}
             <div className="mt-5 rounded-xl bg-emerald-50 p-4">
-
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
                 Total Payable
               </p>
@@ -1734,45 +1627,72 @@ export default function Sales() {
                 {formatPrice(total)}
               </p>
 
-              <div className="mt-3 flex justify-between border-t border-emerald-200 pt-3 text-sm">
-                <span className="font-semibold text-gray-600">
-                  Purchase Cost
-                </span>
+              <div className="mt-3 space-y-2 border-t border-emerald-200 pt-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Subtotal</span>
+                  <span className="font-semibold">
+                    {formatPrice(subtotal)}
+                  </span>
+                </div>
 
-                <span className="font-bold text-gray-800">
-                  {formatPrice(totalPurchaseCost)}
-                </span>
-              </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Discount</span>
+                  <span className="font-semibold text-red-600">
+                    - {formatPrice(discountAmount)}
+                  </span>
+                </div>
 
-              <div className="mt-2 flex justify-between text-sm">
-                <span className="font-semibold text-gray-600">
-                  Estimated Profit / Loss
-                </span>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">
+                    Doctor Practice Fee
+                  </span>
+                  <span className="font-semibold">
+                    {formatPrice(doctorFeeAmount)}
+                  </span>
+                </div>
 
-                <span
-                  className={`font-bold ${
-                    estimatedProfitLoss >= 0
-                      ? "text-emerald-700"
-                      : "text-red-600"
-                  }`}
-                >
-                  {estimatedProfitLoss < 0
-                    ? "Loss: "
-                    : "Profit: "}
-                  {formatPrice(
-                    Math.abs(estimatedProfitLoss)
-                  )}
-                </span>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">
+                    Charity Donation
+                  </span>
+                  <span className="font-semibold">
+                    {formatPrice(charityAmount)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between border-t border-emerald-200 pt-3">
+                  <span className="font-semibold text-gray-600">
+                    Purchase Cost
+                  </span>
+                  <span className="font-bold text-gray-800">
+                    {formatPrice(totalPurchaseCost)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between">
+                  <span className="font-semibold text-gray-600">
+                    Estimated Medicine Profit / Loss
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      estimatedProfitLoss >= 0
+                        ? "text-emerald-700"
+                        : "text-red-600"
+                    }`}
+                  >
+                    {estimatedProfitLoss < 0 ? "Loss: " : "Profit: "}
+                    {formatPrice(Math.abs(estimatedProfitLoss))}
+                  </span>
+                </div>
               </div>
 
               <p className="mt-2 text-[10px] text-gray-500">
-                Estimated gross profit after discount and before other shop expenses.
+                Doctor fee aur charity medicine profit mein include nahi hain.
               </p>
             </div>
 
             {/* PAYMENT */}
             <div className="mt-5">
-
               <p className="mb-3 text-xs font-bold uppercase tracking-wide text-gray-500">
                 Payment Method
               </p>
@@ -1804,7 +1724,6 @@ export default function Sales() {
 
               {paymentMethod === "Partial" && (
                 <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-
                   <label className="mb-2 block text-xs font-bold text-amber-800">
                     Amount Received Now
                   </label>
@@ -1824,10 +1743,7 @@ export default function Sales() {
                   />
 
                   <div className="mt-3 flex justify-between text-sm">
-                    <span className="text-gray-600">
-                      Paid now
-                    </span>
-
+                    <span className="text-gray-600">Paid now</span>
                     <span className="font-bold text-green-700">
                       {formatPrice(actualPaidAmount)}
                     </span>
@@ -1837,7 +1753,6 @@ export default function Sales() {
                     <span className="text-gray-600">
                       Remaining Udhaar
                     </span>
-
                     <span className="font-bold text-red-600">
                       {formatPrice(remainingBalance)}
                     </span>
@@ -1847,20 +1762,15 @@ export default function Sales() {
 
               {paymentMethod === "Udhar" && (
                 <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
-
                   <div className="flex items-center gap-2 text-red-700">
                     <Wallet size={19} />
-
                     <p className="text-sm font-bold">
                       Full Amount on Udhaar
                     </p>
                   </div>
 
                   <div className="mt-3 flex justify-between text-sm">
-                    <span className="text-gray-600">
-                      Paid now
-                    </span>
-
+                    <span className="text-gray-600">Paid now</span>
                     <span className="font-bold text-green-700">
                       {formatPrice(0)}
                     </span>
@@ -1870,7 +1780,6 @@ export default function Sales() {
                     <span className="text-gray-600">
                       Remaining Udhaar
                     </span>
-
                     <span className="font-bold text-red-600">
                       {formatPrice(total)}
                     </span>
@@ -1881,22 +1790,17 @@ export default function Sales() {
               {(paymentMethod === "Cash" ||
                 paymentMethod === "Card") && (
                 <div className="mt-4 rounded-xl border border-green-100 bg-green-50 p-3">
-
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">
                       Paid amount
                     </span>
-
                     <span className="font-bold text-green-700">
                       {formatPrice(total)}
                     </span>
                   </div>
 
                   <div className="mt-2 flex justify-between text-sm">
-                    <span className="text-gray-600">
-                      Remaining
-                    </span>
-
+                    <span className="text-gray-600">Remaining</span>
                     <span className="font-bold text-gray-700">
                       {formatPrice(0)}
                     </span>
@@ -1937,21 +1841,15 @@ export default function Sales() {
           </div>
         </aside>
       </div>
-            {/* ==========================================
-          RECEIPT
-      ========================================== */}
 
+      {/* RECEIPT */}
       {showReceipt && completedSale && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-950/60 p-4 backdrop-blur-sm">
-
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-
-            {/* RECEIPT HEADER */}
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-xl font-bold text-gray-900">
                 Sale Receipt
               </h2>
-
               <button
                 onClick={finishSale}
                 className="text-gray-400 hover:text-gray-700"
@@ -1960,16 +1858,13 @@ export default function Sales() {
               </button>
             </div>
 
-            {/* SUCCESS */}
             <div className="mb-5 text-center">
               <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                 <CheckCircle size={32} />
               </div>
-
               <h3 className="text-lg font-bold text-gray-900">
                 Sale Completed!
               </h3>
-
               <p className="mt-1 text-sm text-gray-500">
                 {receiptInvoice}
               </p>
@@ -1977,12 +1872,8 @@ export default function Sales() {
 
             {/* CUSTOMER DETAILS */}
             <div className="mb-5 space-y-3 text-sm">
-
               <div className="flex justify-between gap-3">
-                <span className="text-gray-500">
-                  Customer
-                </span>
-
+                <span className="text-gray-500">Customer</span>
                 <span className="text-right font-semibold">
                   {receiptCustomer}
                 </span>
@@ -1990,10 +1881,7 @@ export default function Sales() {
 
               {receiptPhone && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-gray-500">
-                    Phone
-                  </span>
-
+                  <span className="text-gray-500">Phone</span>
                   <span className="text-right font-semibold">
                     {receiptPhone}
                   </span>
@@ -2001,20 +1889,14 @@ export default function Sales() {
               )}
 
               <div className="flex justify-between">
-                <span className="text-gray-500">
-                  Payment
-                </span>
-
+                <span className="text-gray-500">Payment</span>
                 <span className="font-semibold">
                   {receiptPayment}
                 </span>
               </div>
 
               <div className="flex justify-between gap-3">
-                <span className="text-gray-500">
-                  Date
-                </span>
-
+                <span className="text-gray-500">Date</span>
                 <span className="text-right font-medium">
                   {receiptDate}
                 </span>
@@ -2023,7 +1905,6 @@ export default function Sales() {
 
             {/* RECEIPT ITEMS */}
             <div className="mb-4 max-h-40 space-y-3 overflow-y-auto border-y border-dashed py-4">
-
               {receiptItems.map((item, index) => (
                 <div
                   key={item._id || index}
@@ -2032,11 +1913,10 @@ export default function Sales() {
                   <span className="text-gray-600">
                     {item.name} × {item.quantity} tablets
                   </span>
-
                   <span className="shrink-0 font-semibold">
                     {formatPrice(
                       item.subtotal ??
-                      item.price * item.quantity
+                        item.price * item.quantity
                     )}
                   </span>
                 </div>
@@ -2045,34 +1925,37 @@ export default function Sales() {
 
             {/* RECEIPT TOTALS */}
             <div className="space-y-3 text-sm">
-
               <div className="flex justify-between text-gray-500">
                 <span>Subtotal</span>
-
-                <span>
-                  {formatPrice(receiptSubtotal)}
-                </span>
+                <span>{formatPrice(receiptSubtotal)}</span>
               </div>
 
               <div className="flex justify-between text-red-500">
                 <span>Discount</span>
+                <span>- {formatPrice(receiptDiscount)}</span>
+              </div>
 
-                <span>
-                  - {formatPrice(receiptDiscount)}
+              <div className="flex justify-between text-blue-700">
+                <span>Doctor Practice Fee</span>
+                <span className="font-semibold">
+                  {formatPrice(receiptDoctorFee)}
+                </span>
+              </div>
+
+              <div className="flex justify-between text-amber-700">
+                <span>Charity Donation</span>
+                <span className="font-semibold">
+                  {formatPrice(receiptCharity)}
                 </span>
               </div>
 
               <div className="flex justify-between border-t pt-3 text-lg font-bold text-[#153b35]">
                 <span>Total</span>
-
-                <span>
-                  {formatPrice(receiptTotal)}
-                </span>
+                <span>{formatPrice(receiptTotal)}</span>
               </div>
 
               <div className="flex justify-between text-green-700">
                 <span>Paid Amount</span>
-
                 <span className="font-bold">
                   {formatPrice(receiptPaid)}
                 </span>
@@ -2080,7 +1963,6 @@ export default function Sales() {
 
               <div className="flex justify-between text-red-600">
                 <span>Remaining Udhaar</span>
-
                 <span className="font-bold">
                   {formatPrice(receiptRemaining)}
                 </span>
@@ -2088,15 +1970,11 @@ export default function Sales() {
 
               <div className="flex justify-between text-gray-500">
                 <span>Purchase Cost</span>
-
-                <span>
-                  {formatPrice(receiptCost)}
-                </span>
+                <span>{formatPrice(receiptCost)}</span>
               </div>
 
               <div className="flex justify-between border-t pt-3 font-bold">
                 <span>Gross Profit / Loss</span>
-
                 <span
                   className={
                     receiptProfit >= 0
@@ -2104,39 +1982,29 @@ export default function Sales() {
                       : "text-red-600"
                   }
                 >
-                  {receiptProfit < 0
-                    ? "Loss: "
-                    : "Profit: "}
-
-                  {formatPrice(
-                    Math.abs(receiptProfit)
-                  )}
+                  {receiptProfit < 0 ? "Loss: " : "Profit: "}
+                  {formatPrice(Math.abs(receiptProfit))}
                 </span>
               </div>
             </div>
 
-            {/* CUSTOMER UDHAAR */}
             {receiptRemaining > 0 && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-center">
-
                 <p className="text-xs font-semibold text-red-700">
                   Customer ka udhaar record ho gaya hai.
                 </p>
-
                 <p className="mt-1 text-lg font-bold text-red-700">
                   {formatPrice(receiptRemaining)}
                 </p>
               </div>
             )}
 
-            {/* NEW SALE */}
             <button
               onClick={finishSale}
               className="mt-6 w-full rounded-xl bg-[#153b35] py-3.5 font-bold text-white transition hover:bg-emerald-700"
             >
               Start New Sale
             </button>
-
           </div>
         </div>
       )}
