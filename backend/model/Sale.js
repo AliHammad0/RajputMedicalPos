@@ -67,10 +67,6 @@ const saleItemSchema = new mongoose.Schema(
       default: 0,
     },
 
-    // ========================================
-    // REFUND TRACKING
-    // ========================================
-
     refundedQuantity: {
       type: Number,
       default: 0,
@@ -253,6 +249,28 @@ const saleSchema = new mongoose.Schema(
     },
 
     discount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    // ========================================
+    // DOCTOR FEE AND CHARITY
+    // ========================================
+
+    doctorPracticeFee: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    charityDonation: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    charityAppliedAmount: {
       type: Number,
       default: 0,
       min: 0,

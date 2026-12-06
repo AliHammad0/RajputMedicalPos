@@ -46,6 +46,9 @@ export const createSale = async (req, res) => {
       payment,
       paidAmount,
       discount = 0,
+      doctorPracticeFee = 0,
+      charityDonation = 0,
+      charityAppliedAmount,
     } = req.body;
 
     // ========================================
@@ -57,7 +60,6 @@ export const createSale = async (req, res) => {
         ? customer.trim()
         : "";
 
-    // Frontend walk-in placeholder ko empty name samjho
     const customerName =
       rawCustomerName.toLowerCase() === "walk-in customer"
         ? ""
@@ -87,7 +89,7 @@ export const createSale = async (req, res) => {
     }
 
     // ========================================
-    // FIND EXPLICITLY SELECTED EXISTING CUSTOMER
+    // FIND SELECTED CUSTOMER
     // ========================================
 
     if (customerId) {
@@ -116,7 +118,6 @@ export const createSale = async (req, res) => {
       };
     }
 
-    // Selected customer ke saved details use karo
     const effectiveCustomerName =
       linkedCustomer?.name || customerName;
 
@@ -126,10 +127,6 @@ export const createSale = async (req, res) => {
     // ========================================
     // CUSTOMER VALIDATION
     // ========================================
-
-    // Cash / Card: Name aur phone optional
-    // Udhar: Sirf name required
-    // Partial: Name aur phone required
 
     if (payment === "Udhar" && !effectiveCustomerName) {
       return res.status(400).json({
@@ -241,9 +238,11 @@ export const createSale = async (req, res) => {
     // CALCULATE TOTALS
     // ========================================
 
-    const subtotal = formattedItems.reduce(
-      (sum, item) => sum + item.subtotal,
-      0
+    const subtotal = Number(
+      formattedItems.reduce(
+        (sum, item) => sum + item.subtotal,
+        0
+      ).toFixed(2)
     );
 
     const safeDiscount = Number(discount);
@@ -259,13 +258,57 @@ export const createSale = async (req, res) => {
       });
     }
 
+    const safeDoctorPracticeFee = Number(doctorPracticeFee);
+
+    if (
+      !Number.isFinite(safeDoctorPracticeFee) ||
+      safeDoctorPracticeFee < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid doctor practice fee",
+      });
+    }
+
+    const requestedCharity = Number(
+      charityAppliedAmount !== undefined
+        ? charityAppliedAmount
+        : charityDonation
+    );
+
+    const medicineAmountAfterDiscount = Number(
+      (subtotal - safeDiscount).toFixed(2)
+    );
+
+    if (
+      !Number.isFinite(requestedCharity) ||
+      requestedCharity < 0 ||
+      requestedCharity > medicineAmountAfterDiscount
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid charity donation amount",
+      });
+    }
+
+    const safeCharityDonation = Number(
+      requestedCharity.toFixed(2)
+    );
+
+    const safeCharityAppliedAmount = safeCharityDonation;
+
+    // Medicine amount - charity + doctor fee
+    const total = Number(
+      (
+        medicineAmountAfterDiscount -
+        safeCharityAppliedAmount +
+        safeDoctorPracticeFee
+      ).toFixed(2)
+    );
+
     const totalItems = formattedItems.reduce(
       (sum, item) => sum + item.quantity,
       0
-    );
-
-    const total = Number(
-      (subtotal - safeDiscount).toFixed(2)
     );
 
     const totalCost = Number(
@@ -313,19 +356,23 @@ export const createSale = async (req, res) => {
         : "Unpaid";
 
     // ========================================
-    // DISCOUNT ALLOCATION AND PROFIT
+    // DISCOUNT + CHARITY ALLOCATION
     // ========================================
 
+    const totalMedicineReduction = Number(
+      (safeDiscount + safeCharityAppliedAmount).toFixed(2)
+    );
+
     formattedItems.forEach((item, index) => {
-      const itemDiscount =
+      const itemReduction =
         subtotal > 0
-          ? (item.subtotal / subtotal) * safeDiscount
+          ? (item.subtotal / subtotal) * totalMedicineReduction
           : 0;
 
-      item.discount = Number(itemDiscount.toFixed(2));
+      item.discount = Number(itemReduction.toFixed(2));
 
       if (index === formattedItems.length - 1) {
-        const allocatedDiscount = formattedItems
+        const allocatedReduction = formattedItems
           .slice(0, -1)
           .reduce(
             (sum, previous) => sum + previous.discount,
@@ -333,7 +380,7 @@ export const createSale = async (req, res) => {
           );
 
         item.discount = Number(
-          (safeDiscount - allocatedDiscount).toFixed(2)
+          (totalMedicineReduction - allocatedReduction).toFixed(2)
         );
       }
 
@@ -346,6 +393,7 @@ export const createSale = async (req, res) => {
       );
     });
 
+    // Doctor fee is included in the sale total.
     const totalProfit = Number(
       (total - totalCost).toFixed(2)
     );
@@ -402,18 +450,19 @@ export const createSale = async (req, res) => {
 
     savedSale = await Sale.create({
       invoice: `SALE-${Date.now()}`,
-
       customer: finalCustomerName,
-
-      // Sirf explicitly selected existing customer link hoga
       customerId: linkedCustomer?._id || null,
-
       customerPhone: finalCustomerPhone,
 
       items: formattedItems,
       totalItems,
       subtotal,
       discount: safeDiscount,
+
+      doctorPracticeFee: safeDoctorPracticeFee,
+      charityDonation: safeCharityDonation,
+      charityAppliedAmount: safeCharityAppliedAmount,
+
       total,
       paidAmount: safePaidAmount,
       remainingBalance,
@@ -427,9 +476,6 @@ export const createSale = async (req, res) => {
     // ========================================
     // UPDATE EXISTING CUSTOMER ACCOUNT
     // ========================================
-
-    // Sirf dropdown se select kiya hua customer update hoga.
-    // Typed Udhar customer Customers collection mein create nahi hoga.
 
     if (linkedCustomer) {
       linkedCustomer.purchases =
@@ -459,7 +505,6 @@ export const createSale = async (req, res) => {
       await linkedCustomer.save();
     }
 
-    // Stock update successful
     stockUpdates.length = 0;
 
     // ========================================
@@ -511,6 +556,9 @@ export const createSale = async (req, res) => {
       summary: {
         subtotal,
         discount: safeDiscount,
+        doctorPracticeFee: safeDoctorPracticeFee,
+        charityDonation: safeCharityDonation,
+        charityAppliedAmount: safeCharityAppliedAmount,
         total,
         paidAmount: safePaidAmount,
         remainingBalance,
@@ -541,7 +589,6 @@ export const createSale = async (req, res) => {
     });
   }
 };
-
 
 // ============================================
 // GET ALL SALES
@@ -621,7 +668,6 @@ export const getAllSales = async (req, res) => {
   }
 };
 
-
 // ============================================
 // GET SINGLE SALE / RECEIPT
 // ============================================
@@ -656,8 +702,7 @@ export const getSaleById = async (req, res) => {
   }
 };
 
-
-// ============================================
+ // ============================================
 // MONTHLY SALES AND PROFIT REPORT
 // ============================================
 
@@ -682,23 +727,11 @@ export const getMonthlySalesReport = async (req, res) => {
     }
 
     const startDate = new Date(
-      year,
-      monthNumber - 1,
-      1,
-      0,
-      0,
-      0,
-      0
+      year, monthNumber - 1, 1, 0, 0, 0, 0
     );
 
     const endDate = new Date(
-      year,
-      monthNumber,
-      1,
-      0,
-      0,
-      0,
-      0
+      year, monthNumber, 1, 0, 0, 0, 0
     );
 
     const sales = await Sale.find({
@@ -728,6 +761,23 @@ export const getMonthlySalesReport = async (req, res) => {
           sale.profit ??
             (Number(sale.total || 0) -
               Number(sale.totalCost || 0))
+        ),
+      0
+    );
+
+    const doctorPracticeFee = sales.reduce(
+      (sum, sale) =>
+        sum + Number(sale.doctorPracticeFee || 0),
+      0
+    );
+
+    const charitySupportGiven = sales.reduce(
+      (sum, sale) =>
+        sum +
+        Number(
+          sale.charityAppliedAmount ??
+            sale.charityDonation ??
+            0
         ),
       0
     );
@@ -819,6 +869,8 @@ export const getMonthlySalesReport = async (req, res) => {
           cost: 0,
           profit: 0,
           itemsSold: 0,
+          doctorPracticeFee: 0,
+          charitySupportGiven: 0,
         };
       }
 
@@ -840,6 +892,16 @@ export const getMonthlySalesReport = async (req, res) => {
       dailySales[date].itemsSold += Number(
         sale.totalItems || 0
       );
+
+      dailySales[date].doctorPracticeFee += Number(
+        sale.doctorPracticeFee || 0
+      );
+
+      dailySales[date].charitySupportGiven += Number(
+        sale.charityAppliedAmount ??
+          sale.charityDonation ??
+          0
+      );
     });
 
     return res.status(200).json({
@@ -851,6 +913,15 @@ export const getMonthlySalesReport = async (req, res) => {
         totalRevenue: Number(totalRevenue.toFixed(2)),
         totalCost: Number(totalCost.toFixed(2)),
         totalProfit: Number(totalProfit.toFixed(2)),
+
+        doctorPracticeFee: Number(
+          doctorPracticeFee.toFixed(2)
+        ),
+
+        charitySupportGiven: Number(
+          charitySupportGiven.toFixed(2)
+        ),
+
         cashSales: Number(cashSales.toFixed(2)),
         cardSales: Number(cardSales.toFixed(2)),
         udharSales: Number(udharSales.toFixed(2)),
@@ -871,7 +942,6 @@ export const getMonthlySalesReport = async (req, res) => {
     });
   }
 };
-
 
 // ============================================
 // DELETE SALE AND RESTORE STOCK
@@ -901,10 +971,6 @@ export const deleteSale = async (req, res) => {
       });
     }
 
-    // ========================================
-    // PREVENT DELETION IF PAYMENT WAS RECEIVED
-    // ========================================
-
     const hasPaymentHistory = await CustomerPayment.exists({
       "allocations.sale": sale._id,
     });
@@ -922,14 +988,12 @@ export const deleteSale = async (req, res) => {
     // ========================================
 
     if (sale.status === "Completed") {
-      // Explicitly linked customer only
       if (sale.customerId) {
         updatedCustomer = await Customer.findById(
           sale.customerId
         );
       }
 
-      // Old sales without customerId support
       if (!updatedCustomer && sale.customerPhone) {
         updatedCustomer = await Customer.findOne({
           phone: sale.customerPhone,
@@ -938,7 +1002,7 @@ export const deleteSale = async (req, res) => {
     }
 
     // ========================================
-    // CHECK STOCK MEDICINES BEFORE RESTORING
+    // CHECK STOCK MEDICINES
     // ========================================
 
     if (sale.status === "Completed") {
@@ -1060,10 +1124,6 @@ export const deleteSale = async (req, res) => {
         "Sale deleted, stock restored and customer account updated successfully",
     });
   } catch (error) {
-    // ========================================
-    // ROLLBACK IF SOMETHING FAILS
-    // ========================================
-
     try {
       for (const update of restoredStock) {
         await Medicine.updateOne(
@@ -1095,7 +1155,6 @@ export const deleteSale = async (req, res) => {
     });
   }
 };
-
 
 // ============================================
 // REFUND SALE
@@ -1232,7 +1291,6 @@ export const refundSale = async (req, res) => {
         });
       }
 
-      // Discount-adjusted refund amount
       const originalNetAmount = Number(
         saleItem.netSaleAmount ??
         (saleItem.subtotal - Number(saleItem.discount || 0))
@@ -1248,7 +1306,6 @@ export const refundSale = async (req, res) => {
       let itemRefundAmount;
 
       if (newRefundedQuantity === Number(saleItem.quantity)) {
-        // Last refund gets any remaining rounding difference
         itemRefundAmount = Number(
           (originalNetAmount - previousRefundAmount).toFixed(2)
         );
@@ -1314,13 +1371,11 @@ export const refundSale = async (req, res) => {
       Number(sale.remainingBalance || 0)
     );
 
-    // Refund first reduces unpaid amount
     const creditAdjustment = Math.min(
       totalRefundAmount,
       currentOutstanding
     );
 
-    // Remaining refund is actual money returned
     const cashRefund = Number(
       (totalRefundAmount - creditAdjustment).toFixed(2)
     );
@@ -1433,8 +1488,6 @@ export const refundSale = async (req, res) => {
       (sale.refundedAmount - sale.refundedCost).toFixed(2)
     );
 
-    // Original sale total is preserved.
-    // Outstanding and paid amounts reflect the net position.
     sale.remainingBalance = Number(
       Math.max(
         0,
@@ -1528,10 +1581,6 @@ export const refundSale = async (req, res) => {
       },
     });
   } catch (error) {
-    // ========================================
-    // ROLLBACK STOCK AND CUSTOMER
-    // ========================================
-
     try {
       for (const update of restoredStock) {
         await Medicine.updateOne(
@@ -1565,6 +1614,3 @@ export const refundSale = async (req, res) => {
     });
   }
 };
-
-
-
