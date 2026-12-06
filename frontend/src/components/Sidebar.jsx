@@ -13,6 +13,7 @@ import {
   LogOut,
   X,
   UserCog,
+  BookOpen,
 } from "lucide-react";
 
 import { NavLink, useNavigate } from "react-router-dom";
@@ -58,6 +59,11 @@ const adminMenuItems = [
     icon: Package,
   },
   {
+    name: "Supplier Ledger",
+    path: "/supplier-ledger",
+    icon: BookOpen,
+  },
+  {
     name: "Sales History",
     path: "/sales-history",
     icon: History,
@@ -90,10 +96,15 @@ const staffMenuItems = [
     path: "/customers",
     icon: Users,
   },
-   {
+  {
     name: "Purchases",
     path: "/purchases",
     icon: Package,
+  },
+  {
+    name: "Supplier Ledger",
+    path: "/supplier-ledger",
+    icon: BookOpen,
   },
   {
     name: "Sales History",
