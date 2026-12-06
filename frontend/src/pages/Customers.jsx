@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -15,6 +16,7 @@ import {
   ShoppingBag,
   BookOpen,
   Wallet,
+  CheckCircle,
 } from "lucide-react";
 
 const API_URL = "https://rajputmedicalpos-backend.vercel.app/api/customers";
@@ -22,6 +24,29 @@ const API_URL = "https://rajputmedicalpos-backend.vercel.app/api/customers";
 const emptyForm = {
   name: "",
   phone: "",
+};
+
+// Normalize phone number
+const normalizePhone = (phone = "") =>
+  String(phone).replace(/\D/g, "");
+
+// Pakistan mobile number validation
+const isValidPhone = (phone) =>
+  /^03\d{9}$/.test(normalizePhone(phone));
+
+// Extract readable API errors
+const getErrorMessage = (result, status) => {
+  const message = result?.message || result?.error || "";
+
+  if (
+    status === 11000 ||
+    result?.code === 11000 ||
+    /duplicate key|E11000|phone.*already|already.*phone/i.test(message)
+  ) {
+    return "This phone number is already registered!";
+  }
+
+  return message || "Something went wrong. Please try again.";
 };
 
 function Customers() {
@@ -36,8 +61,10 @@ function Customers() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [phoneError, setPhoneError] = useState("");
 
   // Fetch Customers
   const fetchCustomers = async () => {
@@ -49,12 +76,18 @@ function Customers() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Failed to load customers");
+        throw new Error(
+          result.message || "Failed to load customers"
+        );
       }
 
-      setCustomers(result.data || result.customers || []);
+      setCustomers(
+        result.data || result.customers || []
+      );
     } catch (err) {
-      setError(err.message || "Unable to connect to server");
+      setError(
+        err.message || "Unable to connect to server"
+      );
     } finally {
       setLoading(false);
     }
@@ -77,7 +110,8 @@ function Customers() {
 
   // Statistics
   const totalPurchases = customers.reduce(
-    (total, customer) => total + Number(customer.purchases || 0),
+    (total, customer) =>
+      total + Number(customer.purchases || 0),
     0
   );
 
@@ -92,6 +126,7 @@ function Customers() {
     setEditId(null);
     setFormData(emptyForm);
     setError("");
+    setPhoneError("");
     setSuccess("");
     setShowForm(true);
   };
@@ -106,8 +141,52 @@ function Customers() {
     });
 
     setError("");
+    setPhoneError("");
     setSuccess("");
     setShowForm(true);
+  };
+
+  // Check Duplicate Phone
+  const checkDuplicatePhone = (phone) => {
+    const normalized = normalizePhone(phone);
+
+    return customers.find(
+      (customer) =>
+        normalizePhone(customer.phone) === normalized &&
+        customer._id !== editId
+    );
+  };
+
+  // Phone Input Handler
+  const handlePhoneChange = (value) => {
+    setFormData((prev) => ({
+      ...prev,
+      phone: value,
+    }));
+
+    setPhoneError("");
+    setError("");
+
+    const normalized = normalizePhone(value);
+
+    if (!normalized) return;
+
+    if (!/^03\d{9}$/.test(normalized)) {
+      if (normalized.length >= 11) {
+        setPhoneError(
+          "Enter a valid Pakistani mobile number (03XXXXXXXXX)."
+        );
+      }
+      return;
+    }
+
+    const duplicate = checkDuplicatePhone(value);
+
+    if (duplicate) {
+      setPhoneError(
+        "This phone number is already registered!"
+      );
+    }
   };
 
   // Add / Update Customer
@@ -117,6 +196,32 @@ function Customers() {
     try {
       setSaving(true);
       setError("");
+      setPhoneError("");
+
+      const cleanName = formData.name.trim();
+      const cleanPhone = normalizePhone(formData.phone);
+
+      if (!cleanName) {
+        setError("Customer name is required.");
+        return;
+      }
+
+      if (!isValidPhone(cleanPhone)) {
+        setPhoneError(
+          "Please enter a valid Pakistani mobile number (03XXXXXXXXX)."
+        );
+        return;
+      }
+
+      // Frontend duplicate check
+      const duplicate = checkDuplicatePhone(cleanPhone);
+
+      if (duplicate) {
+        setPhoneError(
+          "This phone number is already registered!"
+        );
+        return;
+      }
 
       const url = editId
         ? `${API_URL}/${editId}`
@@ -128,20 +233,29 @@ function Customers() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: formData.name.trim(),
-          phone: formData.phone.trim(),
+          name: cleanName,
+          phone: cleanPhone,
         }),
       });
 
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Customer save nahi hua");
+        const message = getErrorMessage(result, response.status);
+
+        if (/phone|duplicate|already registered/i.test(message)) {
+          setPhoneError(message);
+        } else {
+          setError(message);
+        }
+
+        return;
       }
 
       setShowForm(false);
       setFormData(emptyForm);
       setEditId(null);
+      setPhoneError("");
 
       setSuccess(
         editId
@@ -151,7 +265,9 @@ function Customers() {
 
       await fetchCustomers();
     } catch (err) {
-      setError(err.message || "Something went wrong");
+      setError(
+        err.message || "Something went wrong"
+      );
     } finally {
       setSaving(false);
     }
@@ -177,7 +293,9 @@ function Customers() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Customer delete nahi hua");
+        throw new Error(
+          result.message || "Customer delete nahi hua"
+        );
       }
 
       setCustomers((prev) =>
@@ -186,7 +304,9 @@ function Customers() {
 
       setSuccess("Customer deleted successfully!");
     } catch (err) {
-      setError(err.message || "Unable to delete customer");
+      setError(
+        err.message || "Unable to delete customer"
+      );
     } finally {
       setDeletingId(null);
     }
@@ -195,6 +315,15 @@ function Customers() {
   // Open Customer Khata
   const openKhata = (customer) => {
     navigate(`/customer-ledger/${customer._id}`);
+  };
+
+  // Close Modal
+  const closeForm = () => {
+    if (saving) return;
+
+    setShowForm(false);
+    setError("");
+    setPhoneError("");
   };
 
   // Currency Format
@@ -257,7 +386,10 @@ function Customers() {
 
       {success && (
         <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-          <span>{success}</span>
+          <div className="flex items-center gap-2">
+            <CheckCircle size={18} />
+            {success}
+          </div>
 
           <button onClick={() => setSuccess("")}>
             <X size={17} />
@@ -268,7 +400,6 @@ function Customers() {
       {/* Statistics */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
 
-        {/* Total Customers */}
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -291,7 +422,6 @@ function Customers() {
           </div>
         </div>
 
-        {/* Total Purchases */}
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -314,7 +444,6 @@ function Customers() {
           </div>
         </div>
 
-        {/* Total Udhaar */}
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -424,7 +553,6 @@ function Customers() {
                     key={customer._id}
                     className="border-b border-gray-100 text-sm transition hover:bg-gray-50"
                   >
-                    {/* Customer */}
                     <td className="p-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 font-bold text-emerald-700">
@@ -437,7 +565,6 @@ function Customers() {
                       </div>
                     </td>
 
-                    {/* Phone */}
                     <td className="p-4 text-gray-600">
                       <div className="flex items-center gap-2">
                         <Phone size={15} className="text-gray-400" />
@@ -445,14 +572,12 @@ function Customers() {
                       </div>
                     </td>
 
-                    {/* Purchases */}
                     <td className="p-4">
                       <span className="rounded-lg bg-blue-50 px-3 py-1.5 font-semibold text-blue-700">
                         {customer.purchases || 0}
                       </span>
                     </td>
 
-                    {/* Udhaar */}
                     <td className="p-4">
                       <div className="font-semibold text-red-600">
                         {formatCurrency(customer.outstandingBalance)}
@@ -463,7 +588,6 @@ function Customers() {
                       </span>
                     </td>
 
-                    {/* Actions */}
                     <td className="p-4">
                       <div className="flex items-center gap-2">
 
@@ -514,7 +638,7 @@ function Customers() {
       {showForm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-          onClick={() => !saving && setShowForm(false)}
+          onClick={closeForm}
         >
           <div
             className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl"
@@ -528,14 +652,14 @@ function Customers() {
                 </h2>
 
                 <p className="mt-1 text-xs text-gray-500">
-                  Enter customer name and phone number.
+                  Enter customer name and unique phone number.
                 </p>
               </div>
 
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setShowForm(false)}
+                onClick={closeForm}
                 className="rounded-xl bg-gray-100 p-2 text-gray-600 transition hover:bg-gray-200"
               >
                 <X size={19} />
@@ -546,7 +670,8 @@ function Customers() {
             <form onSubmit={handleSubmit} className="space-y-5 p-6">
 
               {error && (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                  <AlertCircle size={17} />
                   {error}
                 </div>
               )}
@@ -561,12 +686,13 @@ function Customers() {
                   required
                   maxLength={100}
                   value={formData.name}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
+                  onChange={(e) => {
+                    setFormData((prev) => ({
+                      ...prev,
                       name: e.target.value,
-                    })
-                  }
+                    }));
+                    setError("");
+                  }}
                   placeholder="Enter customer name"
                   className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-sm outline-none transition focus:border-[#176b55]"
                 />
@@ -578,20 +704,40 @@ function Customers() {
                   Phone Number *
                 </label>
 
-                <input
-                  required
-                  type="tel"
-                  maxLength={20}
-                  value={formData.phone}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      phone: e.target.value,
-                    })
-                  }
-                  placeholder="03XXXXXXXXX"
-                  className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-sm outline-none transition focus:border-[#176b55]"
-                />
+                <div className="relative mt-2">
+                  <Phone
+                    size={17}
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+
+                  <input
+                    required
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={20}
+                    value={formData.phone}
+                    onChange={(e) =>
+                      handlePhoneChange(e.target.value)
+                    }
+                    placeholder="03XXXXXXXXX"
+                    className={`w-full rounded-xl border bg-white py-3 pl-11 pr-4 text-sm outline-none transition ${
+                      phoneError
+                        ? "border-red-400 focus:border-red-500"
+                        : "border-gray-200 focus:border-[#176b55]"
+                    }`}
+                  />
+                </div>
+
+                {phoneError ? (
+                  <p className="mt-2 flex items-center gap-2 text-xs font-medium text-red-600">
+                    <AlertCircle size={14} />
+                    {phoneError}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-400">
+                    Enter a unique Pakistani mobile number (03XXXXXXXXX).
+                  </p>
+                )}
               </div>
 
               {/* Buttons */}
@@ -599,7 +745,7 @@ function Customers() {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => setShowForm(false)}
+                  onClick={closeForm}
                   className="flex-1 rounded-xl border border-gray-200 py-3 font-semibold text-gray-600 transition hover:bg-gray-50"
                 >
                   Cancel
@@ -607,11 +753,14 @@ function Customers() {
 
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || !!phoneError}
                   className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#153b35] py-3 font-semibold text-white transition hover:bg-[#205448] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {saving && (
-                    <RefreshCw size={17} className="animate-spin" />
+                    <RefreshCw
+                      size={17}
+                      className="animate-spin"
+                    />
                   )}
 
                   {saving

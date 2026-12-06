@@ -13,6 +13,9 @@ const customerSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      unique: true,
+      index: true,
+      set: (value) => value?.replace(/\D/g, ""),
     },
 
     email: {
@@ -28,28 +31,24 @@ const customerSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Total number of purchases
     purchases: {
       type: Number,
       default: 0,
       min: 0,
     },
 
-    // Total amount sold on credit
     totalCreditAmount: {
       type: Number,
       default: 0,
       min: 0,
     },
 
-    // Total amount received against credit
     totalPaidAmount: {
       type: Number,
       default: 0,
       min: 0,
     },
 
-    // Current remaining udhar
     outstandingBalance: {
       type: Number,
       default: 0,
