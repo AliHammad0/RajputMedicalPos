@@ -8,7 +8,6 @@ import {
   Package,
   Receipt,
   Wallet,
-  CalendarDays,
   RefreshCw,
   LoaderCircle,
   AlertCircle,
@@ -19,8 +18,11 @@ import {
   BookOpen,
 } from "lucide-react";
 
-const SUPPLIERS_API = "https://rajputmedicalpos-backend.vercel.app/api/suppliers";
-const PURCHASES_API = "https://rajputmedicalpos-backend.vercel.app/api/purchases";
+const SUPPLIERS_API =
+  "https://rajputmedicalpos-backend.vercel.app/api/suppliers";
+
+const PURCHASES_API =
+  "https://rajputmedicalpos-backend.vercel.app/api/purchases";
 
 const formatPrice = (amount) =>
   `Rs. ${Number(amount || 0).toLocaleString("en-PK")}`;
@@ -71,8 +73,13 @@ const SupplierLedger = () => {
         );
       }
 
-      setSuppliers(supplierResult.data || []);
-      setPurchases(purchaseResult.data || []);
+      setSuppliers(
+        Array.isArray(supplierResult.data) ? supplierResult.data : []
+      );
+
+      setPurchases(
+        Array.isArray(purchaseResult.data) ? purchaseResult.data : []
+      );
     } catch (err) {
       setError(err.message || "Something went wrong");
     } finally {
@@ -119,8 +126,7 @@ const SupplierLedger = () => {
       (sum, purchase) =>
         sum +
         (purchase.items || []).reduce(
-          (itemSum, item) =>
-            itemSum + Number(item.quantity || 0),
+          (itemSum, item) => itemSum + Number(item.quantity || 0),
           0
         ),
       0
@@ -164,8 +170,7 @@ const SupplierLedger = () => {
     (sum, purchase) =>
       sum +
       (purchase.items || []).reduce(
-        (itemSum, item) =>
-          itemSum + Number(item.quantity || 0),
+        (itemSum, item) => itemSum + Number(item.quantity || 0),
         0
       ),
     0
@@ -177,19 +182,8 @@ const SupplierLedger = () => {
     0
   );
 
-  const allUnits = purchases.reduce(
-    (sum, purchase) =>
-      sum +
-      (purchase.items || []).reduce(
-        (itemSum, item) =>
-          itemSum + Number(item.quantity || 0),
-        0
-      ),
-    0
-  );
-
   return (
-    <div className="space-y-6">
+    <div className="font-['Arial',sans-serif] space-y-6">
 
       {/* HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -395,7 +389,7 @@ const SupplierLedger = () => {
                             {formatPrice(
                               item.subtotal ??
                               Number(item.quantity) *
-                                Number(item.purchasePrice)
+                              Number(item.purchasePrice)
                             )}
                           </td>
 
