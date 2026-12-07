@@ -12,8 +12,44 @@ const SUPPLIERS_API = "https://rajputmedicalpos-backend.vercel.app/api/suppliers
 const MEDICINES_API = "https://rajputmedicalpos-backend.vercel.app/api/medicines";
 
 const MEDICINE_CATEGORIES = [
-  "Tablet", "Syrup", "Antibiotic", "Pain Killer", "Vitamin",
-  "Capsule", "Injection", "Drops", "Cream", "Other",
+  // Medicines
+  "Tablet",
+  "Syrup",
+  "Capsule",
+  "Antibiotic",
+  "Pain Killer",
+  "Vitamin",
+  "Injection",
+  "Drops",
+  "Cream",
+  "Ointment",
+  "Eye & Ear Care",
+  "Dental Care",
+
+  // Surgical and hospital supplies
+  "Surgical Strips",
+  "Surgical Supplies",
+  "Surgical Instruments",
+  "IV Fluids",
+  "IV Sets",
+  "IV Instruments",
+  "IV Cannula",
+  "Drip & Infusion Supplies",
+  "Syringes & Needles",
+  "Catheters & Tubes",
+  "Dressing & Bandages",
+  "Wound Care",
+  "Gloves",
+  "Masks & PPE",
+  "Disposable Medical Items",
+  "Medical Instruments",
+  "Medical Equipment",
+  "First Aid",
+  "Diagnostic Supplies",
+  "Orthopedic Support",
+  "Diabetes Care",
+  "Personal Care",
+  "Other",
 ];
 
 const formatPrice = (amount) =>
