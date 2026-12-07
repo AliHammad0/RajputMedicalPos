@@ -241,7 +241,7 @@ const Purchases = () => {
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
 
-  const [newMedicine, setNewMedicine] = useState(emptyNewMedicine());
+  const [newMedicines, setNewMedicines] = useState([emptyNewMedicine()]);
   const [medicineRowIndex, setMedicineRowIndex] = useState(0);
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -381,89 +381,145 @@ const Purchases = () => {
   // ADD NEW MEDICINE MODAL
   const openNewMedicineModal = (index) => {
     setMedicineRowIndex(index);
-    setNewMedicine(emptyNewMedicine());
+    setNewMedicines([emptyNewMedicine()]);
     setShowMedicineModal(true);
   };
 
-  const handleNewMedicineChange = (e) => {
+  const handleNewMedicineChange = (index, e) => {
     const { name, value } = e.target;
-    setNewMedicine((previous) => ({ ...previous, [name]: value }));
+    setNewMedicines((previous) =>
+      previous.map((medicine, i) =>
+        i === index ? { ...medicine, [name]: value } : medicine
+      )
+    );
   };
 
-  // CREATE NEW MEDICINE
+  const addNewMedicineFormRow = () => {
+    setNewMedicines((previous) => [...previous, emptyNewMedicine()]);
+  };
+
+  const removeNewMedicineFormRow = (index) => {
+    setNewMedicines((previous) =>
+      previous.length === 1
+        ? previous
+        : previous.filter((_, i) => i !== index)
+    );
+  };
+
+  // Add all successfully created medicines to the purchase form.
+  const attachCreatedMedicinesToPurchase = (createdList) => {
+    if (!createdList.length) return;
+
+    setMedicines((previous) => {
+      const byId = new Map(previous.map((medicine) => [medicine._id, medicine]));
+      createdList.forEach((medicine) => byId.set(medicine._id, medicine));
+      return Array.from(byId.values());
+    });
+
+    setForm((previous) => {
+      const items = [...previous.items];
+      createdList.forEach((medicine, index) => {
+        if (index === 0 && medicineRowIndex < items.length) {
+          items[medicineRowIndex] = {
+            ...items[medicineRowIndex],
+            medicine: medicine._id,
+          };
+        } else {
+          items.push({ ...emptyMedicine(), medicine: medicine._id });
+        }
+      });
+      return { ...previous, items };
+    });
+  };
+
+  // CREATE MULTIPLE NEW MEDICINES
   const handleCreateMedicine = async (e) => {
     e.preventDefault();
 
-    if (!newMedicine.name.trim()) {
-      alert("Medicine name is required.");
+    if (!newMedicines.length) {
+      alert("Please add at least one medicine.");
       return;
     }
 
-    if (!newMedicine.category) {
-      alert("Please select medicine category.");
-      return;
-    }
+    for (let index = 0; index < newMedicines.length; index += 1) {
+      const medicine = newMedicines[index];
 
-    if (
-      newMedicine.price === "" ||
-      !Number.isFinite(Number(newMedicine.price)) ||
-      Number(newMedicine.price) <= 0
-    ) {
-      alert("Please enter a valid selling price.");
-      return;
+      if (!medicine.name.trim()) {
+        alert(`Medicine #${index + 1}: Medicine name is required.`);
+        return;
+      }
+      if (!medicine.category) {
+        alert(`Medicine #${index + 1}: Please select category.`);
+        return;
+      }
+      if (
+        medicine.price === "" ||
+        !Number.isFinite(Number(medicine.price)) ||
+        Number(medicine.price) <= 0
+      ) {
+        alert(`Medicine #${index + 1}: Please enter a valid selling price.`);
+        return;
+      }
+      if (
+        medicine.minStock !== "" &&
+        (!Number.isFinite(Number(medicine.minStock)) || Number(medicine.minStock) < 0)
+      ) {
+        alert(`Medicine #${index + 1}: Minimum stock must be zero or greater.`);
+        return;
+      }
     }
 
     setMedicineSaving(true);
     setError("");
+    const createdList = [];
 
     try {
-      const body = {
-        name: newMedicine.name.trim(),
-        genericName: newMedicine.genericName.trim(),
-        category: newMedicine.category,
-        manufacturer: newMedicine.manufacturer.trim(),
-        price: Number(newMedicine.price),
-        tabletPrice: Number(newMedicine.price),
-        stock: 0,
-        purchasePrice: 0,
-        minStock: Number(newMedicine.minStock || 10),
-        expiryDate: newMedicine.expiryDate || null,
-      };
+      // Current API accepts one medicine per request, so save each row separately.
+      for (const medicine of newMedicines) {
+        const body = {
+          name: medicine.name.trim(),
+          genericName: medicine.genericName.trim(),
+          category: medicine.category,
+          manufacturer: medicine.manufacturer.trim(),
+          price: Number(medicine.price),
+          tabletPrice: Number(medicine.price),
+          stock: 0,
+          purchasePrice: 0,
+          minStock: Number(medicine.minStock || 10),
+          expiryDate: medicine.expiryDate || null,
+        };
 
-      const response = await fetch(MEDICINES_API, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+        const response = await fetch(MEDICINES_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
 
-      const result = await getResponseData(response);
-      const createdMedicine = result.data;
+        const result = await getResponseData(response);
+        const createdMedicine = result.data;
 
-      if (!createdMedicine?._id) {
-        throw new Error("Medicine save hui, lekin medicine ID nahi mili.");
+        if (!createdMedicine?._id) {
+          throw new Error(`${medicine.name}: Medicine ID response mein nahi mili.`);
+        }
+
+        createdList.push(createdMedicine);
       }
 
-      setMedicines((previous) => [
-        ...previous.filter((item) => item._id !== createdMedicine._id),
-        createdMedicine,
-      ]);
-
-      setForm((previous) => ({
-        ...previous,
-        items: previous.items.map((item, index) =>
-          index === medicineRowIndex
-            ? { ...item, medicine: createdMedicine._id }
-            : item
-        ),
-      }));
-
+      attachCreatedMedicinesToPurchase(createdList);
       setShowMedicineModal(false);
-      setNewMedicine(emptyNewMedicine());
-
-      alert("New medicine successfully add ho gayi. Ab quantity aur purchase price enter karein.");
+      setNewMedicines([emptyNewMedicine()]);
+      alert(`${createdList.length} medicine(s) successfully add ho gayi. Ab har medicine ki quantity aur purchase price enter karein.`);
     } catch (err) {
-      setError(err.message);
-      alert(err.message);
+      // If the API fails midway, keep already-created medicines available in the purchase form.
+      if (createdList.length) {
+        attachCreatedMedicinesToPurchase(createdList);
+        setShowMedicineModal(false);
+        setNewMedicines([emptyNewMedicine()]);
+        alert(`${createdList.length} medicine(s) add ho gayi, lekin baqi save nahi ho sakin. Error: ${err.message}`);
+      } else {
+        setError(err.message);
+        alert(err.message);
+      }
     } finally {
       setMedicineSaving(false);
     }
@@ -1268,81 +1324,88 @@ const Purchases = () => {
         </div>
       )}
 
-      {/* ADD NEW MEDICINE MODAL */}
+      {/* BULK ADD NEW MEDICINES MODAL */}
       {showMedicineModal && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/60 p-3 sm:p-5">
-          <div className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="my-auto w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-100 bg-[#153b35] p-5">
               <div className="flex items-center gap-3 text-white">
                 <div className="rounded-xl bg-white/10 p-2"><Pill size={22} /></div>
                 <div>
-                  <h2 className="text-lg font-bold">Add New Medicine</h2>
-                  <p className="mt-1 text-xs text-emerald-100">Create medicine directly in Purchases</p>
+                  <h2 className="text-lg font-bold">Add Multiple Medicines</h2>
+                  <p className="mt-1 text-xs text-emerald-100">Ek hi dafa mein jitni medicines chahen add karein</p>
                 </div>
               </div>
-              <button type="button" onClick={() => setShowMedicineModal(false)} disabled={medicineSaving} className="rounded-lg p-2 text-white/80 hover:bg-white/10">
+              <button type="button" onClick={() => setShowMedicineModal(false)} disabled={medicineSaving} className="rounded-lg p-2 text-white/80 hover:bg-white/10 disabled:opacity-50">
                 <X size={21} />
               </button>
             </div>
 
-            <form onSubmit={handleCreateMedicine} className="max-h-[75vh] space-y-4 overflow-y-auto p-5">
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">
-                New medicine ka initial stock zero hoga. Purchase save karne par tablets stock mein add hongi.
+            <form onSubmit={handleCreateMedicine} className="max-h-[78vh] space-y-4 overflow-y-auto p-5">
+              <div className="flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm text-blue-800">
+                  <p className="font-semibold">Bulk medicine entry</p>
+                  <p className="mt-1 text-xs">Har medicine ka initial stock zero hoga. Purchase save karne par stock add hoga.</p>
+                </div>
+                <button type="button" onClick={addNewMedicineFormRow} disabled={medicineSaving} className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#153b35] px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  <Plus size={17} /> Add Another Medicine
+                </button>
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">Medicine Name *</label>
-                <input name="name" value={newMedicine.name} onChange={handleNewMedicineChange} required placeholder="e.g. Panadol" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-              </div>
+              {newMedicines.map((medicine, index) => (
+                <div key={index} className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-[#153b35]">Medicine #{index + 1}</h3>
+                    <button type="button" onClick={() => removeNewMedicineFormRow(index)} disabled={medicineSaving || newMedicines.length === 1} className="flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30">
+                      <Trash2 size={15} /> Remove
+                    </button>
+                  </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">Generic Name</label>
-                <input name="genericName" value={newMedicine.genericName} onChange={handleNewMedicineChange} placeholder="e.g. Paracetamol" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">Category *</label>
-                  <select name="category" value={newMedicine.category} onChange={handleNewMedicineChange} required className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500">
-                    <option value="">Select Category</option>
-                    {MEDICINE_CATEGORIES.map((category) => (
-                      <option key={category} value={category}>{category}</option>
-                    ))}
-                  </select>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Medicine Name *</label>
+                      <input name="name" value={medicine.name} onChange={(e) => handleNewMedicineChange(index, e)} required placeholder="e.g. Panadol" disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Generic Name</label>
+                      <input name="genericName" value={medicine.genericName} onChange={(e) => handleNewMedicineChange(index, e)} placeholder="e.g. Paracetamol" disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Category *</label>
+                      <select name="category" value={medicine.category} onChange={(e) => handleNewMedicineChange(index, e)} required disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500">
+                        <option value="">Select Category</option>
+                        {MEDICINE_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Manufacturer</label>
+                      <input name="manufacturer" value={medicine.manufacturer} onChange={(e) => handleNewMedicineChange(index, e)} placeholder="Company name" disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Selling Price (Rs.) *</label>
+                      <input type="number" name="price" min="0.01" step="0.01" value={medicine.price} onChange={(e) => handleNewMedicineChange(index, e)} required placeholder="Per tablet" disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Minimum Stock Alert</label>
+                      <input type="number" name="minStock" min="0" step="1" value={medicine.minStock} onChange={(e) => handleNewMedicineChange(index, e)} disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
+                    </div>
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <label className="mb-2 block text-sm font-semibold text-gray-700">Expiry Date</label>
+                      <input type="date" name="expiryDate" value={medicine.expiryDate} onChange={(e) => handleNewMedicineChange(index, e)} disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
+                    </div>
+                  </div>
                 </div>
+              ))}
 
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">Manufacturer</label>
-                  <input name="manufacturer" value={newMedicine.manufacturer} onChange={handleNewMedicineChange} placeholder="Company name" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">Selling Price (Rs.) *</label>
-                  <input type="number" name="price" min="0.01" step="0.01" value={newMedicine.price} onChange={handleNewMedicineChange} required placeholder="Per tablet" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-                  <p className="mt-1 text-xs text-gray-400">Per tablet selling price</p>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">Minimum Stock Alert</label>
-                  <input type="number" name="minStock" min="0" step="1" value={newMedicine.minStock} onChange={handleNewMedicineChange} className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">Expiry Date</label>
-                  <input type="date" name="expiryDate" value={newMedicine.expiryDate} onChange={handleNewMedicineChange} className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-                </div>
+              <div className="flex items-center justify-between rounded-xl bg-gray-100 px-4 py-3 text-sm">
+                <span className="font-semibold text-gray-600">Total medicines to add</span>
+                <span className="text-lg font-bold text-[#153b35]">{newMedicines.length}</span>
               </div>
 
               <div className="flex gap-3 border-t border-gray-100 pt-4">
-                <button type="button" onClick={() => setShowMedicineModal(false)} disabled={medicineSaving} className="w-1/2 rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50">
-                  Cancel
-                </button>
-                <button type="submit" disabled={medicineSaving} className="flex w-1/2 items-center justify-center gap-2 rounded-xl bg-[#153b35] py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
-                  {medicineSaving ? (
-                    <><LoaderCircle size={17} className="animate-spin" /> Saving...</>
-                  ) : (
-                    <><Save size={17} /> Save Medicine</>
-                  )}
+                <button type="button" onClick={() => setShowMedicineModal(false)} disabled={medicineSaving} className="w-1/2 rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={medicineSaving || newMedicines.length === 0} className="flex w-1/2 items-center justify-center gap-2 rounded-xl bg-[#153b35] py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+                  {medicineSaving ? <><LoaderCircle size={17} className="animate-spin" /> Saving {newMedicines.length}...</> : <><Save size={17} /> Save All Medicines ({newMedicines.length})</>}
                 </button>
               </div>
             </form>
