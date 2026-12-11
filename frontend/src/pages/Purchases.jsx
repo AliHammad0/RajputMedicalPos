@@ -4,7 +4,7 @@ import {
   Package, Plus, Search, Trash2, X, ShoppingBag, Truck,
   CalendarDays, Receipt, RefreshCw, LoaderCircle, Wallet,
   Banknote, CreditCard, DollarSign, CheckCircle, AlertCircle,
-  Pill, Save, ChevronDown
+  Pill, Save, ChevronDown, Camera, ScanLine
 } from "lucide-react";
 
 const PURCHASES_API = "https://rajputmedicalpos-backend.vercel.app/api/purchases";
@@ -98,7 +98,64 @@ const emptyNewMedicine = () => ({
   price: "",
   minStock: "10",
   expiryDate: "",
+  purchaseQuantity: "",
+  scannedPurchasePrice: "",
 });
+
+// Load Tesseract.js only when the user opens the bill scanner.
+const loadTesseract = () => new Promise((resolve, reject) => {
+  if (window.Tesseract) return resolve(window.Tesseract);
+  const existing = document.querySelector('script[data-tesseract="true"]');
+  if (existing) {
+    existing.addEventListener("load", () => resolve(window.Tesseract), { once: true });
+    existing.addEventListener("error", () => reject(new Error("OCR library load nahi ho saki.")), { once: true });
+    return;
+  }
+  const script = document.createElement("script");
+  script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+  script.async = true;
+  script.dataset.tesseract = "true";
+  script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR library available nahi."));
+  script.onerror = () => reject(new Error("OCR library load nahi ho saki. Internet connection check karein."));
+  document.head.appendChild(script);
+});
+
+const normalizeMedicineName = (value = "") => String(value)
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim()
+  .replace(/\s+/g, " ");
+
+// Basic invoice line reader: item name followed by quantity, unit price and optional amount.
+const parseBillLines = (text) => {
+  const ignored = /^(total|grand total|subtotal|tax|gst|discount|net amount|invoice|date|phone|address|cash|balance|thank)/i;
+  const parsed = [];
+  String(text || "").split(/\r?\n/).forEach((rawLine) => {
+    let line = rawLine.replace(/[|]/g, " ").replace(/\s+/g, " ").trim();
+    if (!line || ignored.test(line)) return;
+    // Remove a leading invoice row number (e.g. "01 Panadol 500mg ...").
+    line = line.replace(/^\d+\s+(?=[A-Za-z])/, "");
+    const matches = [...line.matchAll(/\b\d+(?:,\d{3})*(?:\.\d{1,2})?\b/g)];
+    if (matches.length < 2) return;
+    const values = matches.map((match) => Number(match[0].replace(/,/g, "")));
+    const quantityMatch = matches.length >= 3 ? matches[matches.length - 3] : matches[0];
+    const name = line.slice(0, quantityMatch.index).replace(/\s+$/, "").trim();
+    if (name.length < 2 || !/[a-zA-Z]/.test(name)) return;
+    let quantity = 0;
+    let purchasePrice = 0;
+    if (values.length >= 3) {
+      quantity = values[values.length - 3];
+      purchasePrice = values[values.length - 2];
+      const amount = values[values.length - 1];
+      if (quantity > 0 && purchasePrice <= 0 && amount > 0) purchasePrice = amount / quantity;
+    } else {
+      quantity = values[0];
+      purchasePrice = values[1];
+    }
+    if (quantity > 0 && purchasePrice > 0) parsed.push({ name, quantity: String(Math.round(quantity)), purchasePrice: String(purchasePrice) });
+  });
+  return parsed;
+};
 
 const getResponseData = async (response) => {
   const result = await response.json().catch(() => ({}));
@@ -270,6 +327,14 @@ const Purchases = () => {
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [showMedicineModal, setShowMedicineModal] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
+  const [scannerBusy, setScannerBusy] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [scannerError, setScannerError] = useState("");
+  const [scannerProgress, setScannerProgress] = useState(0);
+  const [scannedBillText, setScannedBillText] = useState("");
+  const cameraVideoRef = useRef(null);
+  const cameraStreamRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -366,7 +431,150 @@ const Purchases = () => {
 
   useEffect(() => {
     loadData();
+    return () => {
+      if (cameraStreamRef.current) {
+        cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
   }, []);
+
+  useEffect(() => {
+    if (showScanner && cameraStreamRef.current && cameraVideoRef.current) {
+      cameraVideoRef.current.srcObject = cameraStreamRef.current;
+      cameraVideoRef.current.play().catch(() => {});
+    }
+  }, [showScanner]);
+
+  const stopBillCamera = () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    setCameraReady(false);
+    if (cameraVideoRef.current) cameraVideoRef.current.srcObject = null;
+  };
+
+  const openBillScanner = async () => {
+    setScannerError("");
+    setScannedBillText("");
+    setScannerProgress(0);
+    setShowScanner(true);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera ke liye HTTPS ya localhost zaroori hai.");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      });
+      cameraStreamRef.current = stream;
+      setCameraReady(true);
+      if (cameraVideoRef.current) {
+        cameraVideoRef.current.srcObject = stream;
+        await cameraVideoRef.current.play();
+      }
+    } catch (err) {
+      setScannerError(err.message || "Camera open nahi ho saka. Browser camera permission allow karein.");
+    }
+  };
+
+  const matchExistingMedicine = (billName) => {
+    const target = normalizeMedicineName(billName);
+    if (!target) return null;
+    let best = null;
+    let bestScore = 0;
+    medicines.forEach((medicine) => {
+      const name = normalizeMedicineName(medicine.name);
+      const generic = normalizeMedicineName(medicine.genericName);
+      let score = 0;
+      if (name === target || generic === target) score = 1;
+      else if (name.includes(target) || target.includes(name)) score = 0.88;
+      else {
+        const a = new Set(target.split(" "));
+        const b = new Set(name.split(" "));
+        const overlap = [...a].filter((word) => b.has(word)).length;
+        score = overlap / Math.max(a.size, b.size);
+      }
+      if (score > bestScore) { best = medicine; bestScore = score; }
+    });
+    return bestScore >= 0.65 ? best : null;
+  };
+
+  const captureAndReadBill = async () => {
+    const video = cameraVideoRef.current;
+    if (!video || !video.videoWidth) {
+      setScannerError("Camera image abhi ready nahi. Dobara koshish karein.");
+      return;
+    }
+    setScannerBusy(true);
+    setScannerError("");
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const Tesseract = await loadTesseract();
+      const result = await Tesseract.recognize(canvas, "eng", {
+        logger: (message) => {
+          if (message.status === "recognizing text" && Number.isFinite(message.progress)) {
+            setScannerProgress(Math.round(message.progress * 100));
+          }
+        },
+      });
+      const text = result?.data?.text || "";
+      setScannedBillText(text);
+      const billRows = parseBillLines(text);
+      if (!billRows.length) {
+        setScannerError("Bill ka text read ho gaya, lekin quantity aur rate wali rows identify nahi ho sakin. Roshni behtar karein aur dobara scan karein.");
+        return;
+      }
+
+      const nextItems = [...form.items];
+      const newDrafts = [];
+      const seenIds = new Set(nextItems.map((item) => item.medicine).filter(Boolean));
+      billRows.forEach((row) => {
+        const matched = matchExistingMedicine(row.name);
+        if (matched) {
+          const existingIndex = nextItems.findIndex((item) => item.medicine === matched._id);
+          if (existingIndex >= 0) {
+            const old = nextItems[existingIndex];
+            // Never overwrite quantity or purchase price that the user already entered.
+            nextItems[existingIndex] = {
+              ...old,
+              quantity: old.quantity !== "" ? old.quantity : row.quantity,
+              purchasePrice: old.purchasePrice !== "" ? old.purchasePrice : row.purchasePrice,
+            };
+          } else if (!seenIds.has(matched._id)) {
+            nextItems.push({ medicine: matched._id, quantity: row.quantity, purchasePrice: row.purchasePrice });
+            seenIds.add(matched._id);
+          }
+        } else if (!newDrafts.some((item) => normalizeMedicineName(item.name) === normalizeMedicineName(row.name))) {
+          newDrafts.push({
+            ...emptyNewMedicine(),
+            name: row.name,
+            category: "Other",
+            purchaseQuantity: row.quantity,
+            scannedPurchasePrice: row.purchasePrice,
+          });
+        }
+      });
+
+      setForm((previous) => ({ ...previous, items: nextItems }));
+      stopBillCamera();
+      setShowScanner(false);
+      if (newDrafts.length) {
+        setMedicineRowIndex(-1);
+        setNewMedicines(newDrafts);
+        setShowMedicineModal(true);
+      }
+      alert(`${billRows.length} bill row(s) read hui. Existing medicines ki pehle se entered quantity/price safe rakhi gayi hai.${newDrafts.length ? ` ${newDrafts.length} new medicine(s) ki selling price aur category confirm karein.` : ""}`);
+    } catch (err) {
+      setScannerError(err.message || "Bill scan nahi ho saka.");
+    } finally {
+      setScannerBusy(false);
+    }
+  };
 
   // PURCHASE FORM
   const handleChange = (e) => {
@@ -459,9 +667,16 @@ const Purchases = () => {
           items[medicineRowIndex] = {
             ...items[medicineRowIndex],
             medicine: medicine._id,
+            quantity: items[medicineRowIndex].quantity || medicine._scannedQuantity || "",
+            purchasePrice: items[medicineRowIndex].purchasePrice || medicine._scannedPurchasePrice || "",
           };
         } else {
-          items.push({ ...emptyMedicine(), medicine: medicine._id });
+          items.push({
+            ...emptyMedicine(),
+            medicine: medicine._id,
+            quantity: medicine._scannedQuantity || "",
+            purchasePrice: medicine._scannedPurchasePrice || "",
+          });
         }
       });
       return { ...previous, items };
@@ -538,7 +753,11 @@ const Purchases = () => {
           throw new Error(`${medicine.name}: Medicine ID response mein nahi mili.`);
         }
 
-        createdList.push(createdMedicine);
+        createdList.push({
+          ...createdMedicine,
+          _scannedQuantity: medicine.purchaseQuantity || "",
+          _scannedPurchasePrice: medicine.scannedPurchasePrice || "",
+        });
       }
 
       attachCreatedMedicinesToPurchase(createdList);
@@ -1143,9 +1362,14 @@ const Purchases = () => {
                   <h3 className="font-bold text-gray-800">Purchase Medicines</h3>
                   <p className="mt-1 text-xs text-gray-500">Quantity aur price individual tablets ke hisaab se enter karein.</p>
                 </div>
-                <button type="button" onClick={addMedicineRow} className="flex items-center justify-center gap-2 rounded-xl bg-[#153b35] px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-                  <Plus size={17} /> Add Medicine
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={openBillScanner} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                    <Camera size={17} /> Scan Supplier Bill
+                  </button>
+                  <button type="button" onClick={addMedicineRow} className="flex items-center justify-center gap-2 rounded-xl bg-[#153b35] px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                    <Plus size={17} /> Add Medicine
+                  </button>
+                </div>
               </div>
 
               {medicines.length === 0 && (
@@ -1360,6 +1584,49 @@ const Purchases = () => {
         </div>
       )}
 
+      {/* LIVE CAMERA BILL SCANNER */}
+      {showScanner && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-black/70 p-3 sm:p-5">
+          <div className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between bg-[#153b35] p-5 text-white">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-white/10 p-2"><ScanLine size={22} /></div>
+                <div>
+                  <h2 className="text-lg font-bold">Live Supplier Bill Scanner</h2>
+                  <p className="mt-1 text-xs text-emerald-100">Bill ko camera ke samne seedha aur roshni mein rakhein.</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => { stopBillCamera(); setShowScanner(false); }} disabled={scannerBusy} className="rounded-lg p-2 text-white/80 hover:bg-white/10"><X size={21} /></button>
+            </div>
+            <div className="space-y-4 p-5">
+              <div className="overflow-hidden rounded-xl bg-gray-950">
+                <video ref={cameraVideoRef} autoPlay playsInline muted className="aspect-video w-full object-contain" />
+              </div>
+              {scannerError && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{scannerError}</div>}
+              {scannerBusy && (
+                <div className="rounded-lg bg-emerald-50 p-3">
+                  <div className="flex items-center justify-between text-sm font-semibold text-emerald-800"><span>Bill read ho raha hai...</span><span>{scannerProgress}%</span></div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-emerald-100"><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${scannerProgress}%` }} /></div>
+                </div>
+              )}
+              {scannedBillText && (
+                <details className="rounded-lg border border-gray-200 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-gray-700">Read kiya gaya bill text dekhein</summary>
+                  <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs text-gray-600">{scannedBillText}</pre>
+                </details>
+              )}
+              <p className="text-xs leading-5 text-gray-500">Note: OCR printed bill par behtar kaam karta hai. Scan ke baad quantity aur purchase price check karein. Handwritten ya unclear entries manually correct karni hongi.</p>
+              <div className="flex gap-3">
+                <button type="button" onClick={() => { stopBillCamera(); setShowScanner(false); }} disabled={scannerBusy} className="w-1/2 rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+                <button type="button" onClick={captureAndReadBill} disabled={scannerBusy || !cameraReady} className="flex w-1/2 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  {scannerBusy ? <><LoaderCircle size={17} className="animate-spin" /> Reading...</> : <><Camera size={17} /> Capture & Read Bill</>}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* BULK ADD NEW MEDICINES MODAL */}
       {showMedicineModal && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/60 p-3 sm:p-5">
@@ -1425,6 +1692,11 @@ const Purchases = () => {
                       <label className="mb-2 block text-sm font-semibold text-gray-700">Minimum Stock Alert</label>
                       <input type="number" name="minStock" min="0" step="1" value={medicine.minStock} onChange={(e) => handleNewMedicineChange(index, e)} disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
                     </div>
+                    {(medicine.purchaseQuantity || medicine.scannedPurchasePrice) && (
+                      <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-800">
+                        Bill se read: Quantity <strong>{medicine.purchaseQuantity || "—"}</strong> tablets · Purchase price <strong>{medicine.scannedPurchasePrice ? formatPrice(medicine.scannedPurchasePrice) : "—"}</strong> per tablet
+                      </div>
+                    )}
                     <div className="sm:col-span-2 lg:col-span-3">
                       <label className="mb-2 block text-sm font-semibold text-gray-700">Expiry Date</label>
                       <input type="date" name="expiryDate" value={medicine.expiryDate} onChange={(e) => handleNewMedicineChange(index, e)} disabled={medicineSaving} className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500" />
